@@ -1,0 +1,15 @@
+# Render Blueprint - optional. You can also create the service by hand
+# in the Render dashboard (see SCHOOL_CLOUD.md); both end up the same.
+# The key line is startCommand: on Render the platform sets PORT and
+# server.py switches to single-port cloud mode automatically.
+services:
+  - type: web
+    name: lan-fps
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0

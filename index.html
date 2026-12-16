@@ -1,0 +1,1970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAN FPS</title>
+<style>
+  /* ---------- page basics ---------- */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #111; font-family: system-ui, sans-serif; color: #fff; }
+  #game-canvas { position: fixed; inset: 0; display: block; }
+
+  /* ---------- pre-game menu ---------- */
+  #menu {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, #1b2a4a, #0d1526); z-index: 50;
+  }
+  #menu .card { text-align: center; max-width: 430px; width: 90%; background: rgba(0,0,0,.35); padding: 28px; border-radius: 14px; }
+  #menu h1 { font-size: 40px; letter-spacing: 2px; margin-bottom: 4px; }
+  #menu p.sub { color: #9db8e8; margin-bottom: 18px; }
+  #name-input {
+    width: 100%; padding: 12px; font-size: 18px; border-radius: 8px; border: 2px solid #4a6fa5;
+    background: #0d1526; color: #fff; text-align: center; margin-bottom: 12px;
+  }
+  #play-btn {
+    width: 100%; padding: 14px; font-size: 20px; font-weight: bold; border: 0; border-radius: 8px;
+    background: #e8490f; color: #fff; cursor: pointer;
+  }
+  #play-btn:hover { background: #ff5c1a; }
+  #play-btn:disabled { background: #555; cursor: wait; }
+  #status { min-height: 22px; margin-top: 12px; color: #ffd479; }
+  #menu .how { text-align: left; margin-top: 16px; font-size: 14px; line-height: 1.55; color: #c9d8f5; }
+  #menu .how b { color: #fff; }
+
+  /* ---------- HUD (hidden until you join) ---------- */
+  #hud { display: none; }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    font-size: 22px; line-height: 1; color: rgba(255,255,255,.9); z-index: 10; pointer-events: none;
+    text-shadow: 0 0 3px #000;
+  }
+  #hitmarker {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(45deg);
+    font-size: 26px; color: #ffd479; z-index: 11; pointer-events: none; opacity: 0;
+  }
+  #bottom-left { position: fixed; left: 18px; bottom: 16px; z-index: 10; pointer-events: none; }
+  #health-bar-bg { width: 230px; height: 20px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.7); border-radius: 6px; overflow: hidden; }
+  #health-bar { height: 100%; width: 100%; background: #3ddc5a; transition: width .15s; }
+  #health-text { margin-top: 4px; font-weight: bold; text-shadow: 0 1px 3px #000; }
+  #bottom-right { position: fixed; right: 18px; bottom: 16px; text-align: right; z-index: 10; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #ammo { font-size: 36px; font-weight: bold; }
+  #ammo.low { color: #ff5c5c; }
+  #reload-tip { color: #ffd479; font-weight: bold; min-height: 20px; }
+  /* Weapon slots (1-4) bottom-right */
+  #weapon-slots { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
+  .wslot {
+    background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.35); border-radius: 8px;
+    padding: 6px 9px; min-width: 74px; text-align: center; font-size: 13px; line-height: 1.3;
+  }
+  .wslot .wname { font-weight: bold; }
+  .wslot .wkey { color: #9db8e8; font-size: 11px; }
+  .wslot.selected { border-color: #ffd479; background: rgba(90,60,0,.65); box-shadow: 0 0 8px rgba(255,212,121,.6); }
+  .wslot.empty { opacity: .55; }
+  .wslot.empty .wammo { color: #ff5c5c; }
+  #grenade-hud { font-size: 18px; font-weight: bold; margin-bottom: 2px; }
+  #melee-hint { font-size: 13px; color: rgba(255,255,255,.8); }
+  /* Sniper scope overlay (shown only while ADS with the sniper) */
+  #scope {
+    position: fixed; inset: 0; z-index: 9; display: none; pointer-events: none;
+    background: radial-gradient(circle at center, transparent 30%, rgba(0,0,0,.96) 52%);
+  }
+  #scope::before, #scope::after { content: ""; position: absolute; background: rgba(0,0,0,.85); }
+  #scope::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
+  #scope::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
+  #top-left { position: fixed; left: 18px; top: 14px; z-index: 10; pointer-events: none; text-shadow: 0 1px 3px #000; font-size: 14px; }
+  #scoreboard-mini { margin-top: 6px; background: rgba(0,0,0,.4); border-radius: 8px; padding: 8px 10px; min-width: 170px; }
+  #scoreboard-mini div { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+  #scoreboard-mini .me { color: #ffd479; font-weight: bold; }
+  #scoreboard-mini .dead { opacity: .45; text-decoration: line-through; }
+  #killfeed { position: fixed; right: 18px; top: 14px; z-index: 10; text-align: right; pointer-events: none; text-shadow: 0 1px 3px #000; font-size: 15px; }
+  #killfeed div { background: rgba(0,0,0,.4); border-radius: 6px; padding: 5px 10px; margin-bottom: 6px; }
+  #help { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 10; pointer-events: none;
+          color: rgba(255,255,255,.75); font-size: 13px; text-shadow: 0 1px 3px #000; text-align: center; }
+  #damage-flash { position: fixed; inset: 0; background: rgba(220,0,0,.45); z-index: 20; pointer-events: none; opacity: 0; transition: opacity .35s; }
+  #chat { position: fixed; left: 18px; bottom: 110px; z-index: 15; width: min(420px, 45vw); }
+  #chat-log { max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; pointer-events: none; margin-bottom: 6px; }
+  #chat-log div { background: rgba(0,0,0,.45); padding: 3px 8px; border-radius: 6px; font-size: 14px; width: fit-content; max-width: 100%; }
+  #chat-log .chat-admin { color: #ffd479; font-weight: bold; }
+  #chat-input { display: none; width: 100%; padding: 8px 10px; font-size: 15px; border-radius: 8px; border: 2px solid #4a6fa5; background: rgba(13,21,38,.92); color: #fff; pointer-events: auto; }
+  #nuke-hud { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 16; display: none; background: rgba(120,20,0,.85); color: #ffd479; font-weight: bold; font-size: 18px; padding: 8px 18px; border-radius: 10px; border: 2px solid #ffd479; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #death-overlay {
+    position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(120,0,0,.45); text-align: center; pointer-events: none;
+  }
+  #death-overlay button { pointer-events: auto; margin: 4px 2px; padding: 6px 12px; border-radius: 8px; border: 0; cursor: pointer; font-weight: bold; }
+  #death-overlay h2 { font-size: 48px; letter-spacing: 3px; text-shadow: 0 2px 10px #000; }
+  #death-overlay p { font-size: 20px; text-shadow: 0 1px 6px #000; }
+  #resume-hint {
+    position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 15; display: none;
+    background: rgba(0,0,0,.65); padding: 12px 22px; border-radius: 10px; font-size: 18px; pointer-events: none;
+  }
+  #scoreboard-big {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 25; display: none;
+    background: rgba(0,0,0,.75); border-radius: 12px; padding: 20px 26px; min-width: 320px; pointer-events: none;
+  }
+  #scoreboard-big h3 { text-align: center; margin-bottom: 10px; letter-spacing: 2px; }
+  #scoreboard-big table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  #scoreboard-big td, #scoreboard-big th { padding: 4px 8px; text-align: center; }
+  #scoreboard-big td:first-child, #scoreboard-big th:first-child { text-align: left; }
+  #disconnect {
+    position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(0,0,0,.8); text-align: center; padding: 20px;
+  }
+  #disconnect h2 { font-size: 34px; margin-bottom: 10px; }
+</style>
+
+<!-- Three.js is loaded from the copy of three.module.js sitting next to
+     this file (the server serves it). That means NO internet is needed
+     in the room - perfect for Chromebooks on a local Wi-Fi network. -->
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+</head>
+<body>
+
+<!-- ============ PRE-GAME MENU ============ -->
+<div id="menu">
+  <div class="card">
+    <h1>🔫 LAN FPS</h1>
+    <p class="sub">Two Chromebooks. One Wi-Fi. No installs.</p>
+    <input id="name-input" maxlength="20" placeholder="Your name" autocomplete="off">
+    <input id="pin-input" maxlength="32" placeholder="Room PIN (ask the host)" autocomplete="off" style="width:100%;padding:12px;font-size:18px;border-radius:8px;border:2px solid #4a6fa5;background:#0d1526;color:#fff;text-align:center;margin-bottom:12px;display:none;">
+    <button id="play-btn">PLAY</button>
+    <div id="status"></div>
+    <div id="room-status" style="min-height:44px;margin-top:8px;color:#9db8e8;font-size:14px;line-height:1.5;">Loading room…</div>
+    <div class="how">
+      <b>How to play</b><br>
+      🖱️ Mouse — look around (click the game to grab the mouse)<br>
+      <b>W A S D</b> — move (double-tap <b>W</b> = sprint 5s) &nbsp;•&nbsp; <b>Space</b> — jump, press again mid-air to mantle ledges &nbsp;•&nbsp; <b>Shift</b> while sprinting = slide, otherwise aim down sights<br>
+      <b>1–8 / wheel</b> — all guns &nbsp;•&nbsp; <b>Ctrl</b> sprint &nbsp;•&nbsp; <b>C</b> crouch/slide<br>
+      <b>Click / hold</b> — fire &nbsp;•&nbsp; <b>R</b> — reload &nbsp;•&nbsp; <b>Q</b> — throw grenade &nbsp;•&nbsp; <b>E</b> — melee &nbsp;•&nbsp; <b>Tab</b> — scores<br>
+      8 weapons + 3 grenades per life. Server decides every damage number!
+    <div class="mode-select">
+      <b>Mode:</b>
+      <button class="mode-btn selected" data-mode="normal">Normal</button>
+      <button class="mode-btn" data-mode="gungame">Gun Game</button>
+      <button class="mode-btn" data-mode="sticks">Sticks &amp; Stones</button>
+    </div>
+    <div class="map-select">
+      <b>Map:</b>
+      <button class="map-btn selected" data-map="depot">Depot</button>
+      <button class="map-btn" data-map="canyon">Canyon</button>
+      <button class="map-btn" data-map="town">Town</button>
+    </div>
+  </div>
+  </div>
+</div>
+
+<!-- ============ IN-GAME HUD ============ -->
+<div id="hud">
+  <div id="crosshair">+</div>
+  <div id="hitmarker">✕</div>
+  <div id="top-left">
+    <div id="player-count">Players: 0</div>
+    <div id="scoreboard-mini"></div>
+    <div id="round-timer" style="margin-top:6px;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:8px;font-weight:bold;display:none;width:fit-content;">⏱️</div>
+  </div>
+  <div id="killfeed"></div>
+  <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="200" placeholder="Message… Enter to send, Esc to cancel" autocomplete="off"></div>
+  <div id="nuke-hud">☢️ NUKE READY — press X to win the round!</div>
+  <div id="bottom-left">
+    <div id="health-bar-bg"><div id="health-bar"></div></div>
+    <div id="health-text">❤️ 100</div>
+  </div>
+  <div id="bottom-right">
+    <div id="reload-tip"></div>
+    <div id="weapon-slots"></div>
+    <div id="grenade-hud">💣 ×3</div>
+    <div id="melee-hint">Q grenade • E melee • Shift ADS</div>
+    <div id="ammo">6</div>
+  </div>
+  <div id="scope"></div>
+  <div id="help">WASD move • double-tap W sprint (5s) • Shift while sprinting = slide (2s cooldown) • C crouch • Shift ADS • Space jump/mantle • 1-8/wheel weapon • R reload • Q grenade • E melee • Tab scores • Esc mouse</div>
+</div>
+<div id="damage-flash"></div>
+<div id="resume-hint">🖱️ Click the game to grab the mouse</div>
+<div id="death-overlay"><h2>💀 YOU DIED</h2><p id="death-sub">Respawning…</p><div><button data-setmode="normal">Normal</button> <button data-setmode="gungame">Gun Game</button> <button data-setmode="sticks">Sticks &amp; Stones</button></div><div><button data-setmap="depot">Depot</button> <button data-setmap="canyon">Canyon</button> <button data-setmap="town">Town</button></div></div>
+<div id="round-banner" style="position:fixed; inset:0; z-index:35; display:none; align-items:center; justify-content:center; flex-direction:column; background:rgba(0,0,0,.7); color:#fff; font-size:24px; text-shadow:0 1px 3px #000;">
+    <span id="round-banner-text"></span>
+</div>
+<div id="scoreboard-big">
+  <h3>SCOREBOARD</h3>
+  <table><thead><tr><th>Player</th><th>Kills</th><th>Deaths</th><th>Wins</th><th>Streak</th><th>Level</th><th>HP</th></tr></thead>
+  <tbody id="scoreboard-body"></tbody></table>
+</div>
+<div id="disconnect">
+  <h2>🔌 Disconnected</h2>
+  <p>The connection to the host dropped.<br>Ask the host to check the server terminal, then reload this page (F5 / Ctrl+R).</p>
+</div>
+
+<canvas id="game-canvas"></canvas>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ================================================================
+   LAN FPS client
+   Connects to the Python server (see the WS_URL rules just below for
+   local two-port mode vs single-port cloud mode). The server decides
+   ALL damage numbers - this file only sends "I shot / I hit player X
+   with weapon Y" and draws what the server says.
+   ================================================================ */
+
+// ---------- tiny helpers ----------
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerpAngle = (a, b, t) => {           // shortest-path turn between angles
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+};
+
+// ---------- WebSocket URL (local LAN mode vs cloud mode) ----------
+// Priority:
+//   1) ?ws=wss://example.test/ws  query override (debugging at school)
+//   2) ?local=1                   force the old local two-port mode
+//   3) page served over https:    wss://<same host>/ws  (ONE port, works
+//                                 behind Render's TLS proxy - this is how
+//                                 school-managed Chromebooks play: just
+//                                 open the https://...onrender.com URL)
+//   4) otherwise (local dev):     ws://<hostname>:8765 (existing behaviour;
+//                                 hostname = 127.0.0.1 on the host or the
+//                                 host's LAN IP on a guest - never hard-code
+//                                 "localhost", guests would reach themselves!)
+const _wsParams = new URLSearchParams(window.location.search);
+let WS_URL, WS_MODE_LABEL;
+if (_wsParams.get('ws')) {
+  WS_URL = decodeURIComponent(_wsParams.get('ws'));
+  WS_MODE_LABEL = 'Custom mode (?ws= override)';
+} else if (_wsParams.get('local') === '1') {
+  WS_URL = `ws://${window.location.hostname}:8765`;
+  WS_MODE_LABEL = 'Local LAN mode (?local=1)';
+} else if (window.location.protocol === 'https:') {
+  WS_URL = `wss://${window.location.host}/ws`;
+  WS_MODE_LABEL = 'Cloud mode (wss same-origin)';
+} else {
+  WS_URL = `ws://${window.location.hostname}:8765`;
+  WS_MODE_LABEL = 'Local LAN mode';
+}
+// Show the mode/target in the menu so debugging at school is easy.
+if ($('status')) $('status').textContent = `${WS_MODE_LABEL}: ${WS_URL}`;
+let ws = null;
+let myId = null;          // our player id, given by the server at join
+let joined = false;
+
+// ---------- player state (me) ----------
+const EYE_HEIGHT = 1.7;
+const playerPos = new THREE.Vector3(0, 0, 0); // my feet position
+let vy = 0;                                    // vertical velocity (jumping)
+let onGround = true;
+let yaw = 0, pitch = 0;                        // mouse look angles
+let myHp = 100, myAlive = true;
+let deathTimer = null;
+
+// ---------- weapon state ----------
+// Contract: GUNGAME_LADDER, normal loadout (8 slots), sticks loadout (3 slots)
+// Server authoritative damage/intervals mirrored here for client prediction/HUD.
+const GUNGAME_LADDER = [
+  'pistol', 'smg', 'shotgun', 'assault', 'marksman', 'sniper', 'launcher', 'crossbow', 'ballistic'
+];
+const NORMAL_LOADOUT = ['pistol', 'shotgun', 'sniper', 'launcher', 'smg', 'assault', 'marksman', 'lmg'];
+const STICKS_LOADOUT = ['ballistic', 'crossbow', 'tomahawk'];
+const WEAPON_ORDER = ['pistol','shotgun','sniper','launcher','smg','assault','marksman','lmg'];
+
+// All weapons stats (client-side for HUD, prediction, viewmodels)
+// Server has the authoritative damage/interval values.
+const WEAPONS = {
+  pistol:     { name: 'Pistol',       mag: 6,  interval: 250,  reload: 900,   adsFov: 55, adsSpeed: 0.45, hipSpread: 0.02,  adsSpread: 0.005,  auto: false, moveMult: 1.0 },
+  shotgun:    { name: 'Shotgun',      mag: 4,  interval: 900,  reload: 2400,  adsFov: 58, adsSpeed: 0.45, hipSpread: 0.09,  adsSpread: 0.035,  auto: false, moveMult: 1.0 },
+  sniper:     { name: 'Sniper',       mag: 2,  interval: 1400, reload: 2200,  adsFov: 18, adsSpeed: 0.30, hipSpread: 0.12,  adsSpread: 0.0005, auto: false, moveMult: 1.0 },
+  launcher:   { name: 'Gr. Launcher', mag: 1,  interval: 400,  reload: 1500,  adsFov: 48, adsSpeed: 0.45, hipSpread: 0.0,   adsSpread: 0.0,    auto: false, moveMult: 1.0 },
+  smg:        { name: 'SMG',          mag: 30, interval: 80,   reload: 1600,  adsFov: 50, adsSpeed: 0.50, hipSpread: 0.04,  adsSpread: 0.015,  auto: true,  moveMult: 1.0 },
+  assault:    { name: 'Assault',      mag: 25, interval: 140,  reload: 1900,  adsFov: 45, adsSpeed: 0.48, hipSpread: 0.05,  adsSpread: 0.012,  auto: true,  moveMult: 1.0 },
+  marksman:   { name: 'Marksman',     mag: 24, interval: 500,  reload: 2000,  adsFov: 30, adsSpeed: 0.35, hipSpread: 0.06,  adsSpread: 0.005,  auto: false, moveMult: 1.0 },
+  lmg:        { name: 'LMG',          mag: 60, interval: 110,  reload: 3200,  adsFov: 42, adsSpeed: 0.40, hipSpread: 0.07,  adsSpread: 0.018,  auto: true,  moveMult: 0.85 },
+  ballistic:  { name: 'Ballistic',    mag: 1,  interval: 800,  reload: 800,   adsFov: 55, adsSpeed: 0.45, hipSpread: 0.0,   adsSpread: 0.0,    auto: false, moveMult: 1.0 },
+  crossbow:   { name: 'Crossbow',     mag: 1,  interval: 1400, reload: 1400,  adsFov: 40, adsSpeed: 0.40, hipSpread: 0.0,   adsSpread: 0.0,    auto: false, moveMult: 1.0 },
+  tomahawk:   { name: 'Tomahawk',     mag: 1,  interval: 1100, reload: 1100,  adsFov: 55, adsSpeed: 0.45, hipSpread: 0.0,   adsSpread: 0.0,    auto: false, moveMult: 1.0 },
+};
+
+// Current mode/map state (server authoritative, client mirrors)
+let currentMode = 'normal';
+let currentMap = 'depot';
+let roundState = 'playing'; // 'playing' | 'roundEnd'
+let winnerId = null;
+let winnerName = '';
+let aliveCount = 0;
+let roundNum = 0;
+let healsState = []; // array of bool per map heal point
+let myProfile = null; // {wins,streak,bestStreak,level,xp,kills,deaths}
+let myGunIndex = 0;   // for gungame
+let myWins = 0;
+let myStreak = 0;
+let myBestStreak = 0;
+let myLevel = 1;
+let myXp = 0;
+
+// Weapon selection per mode
+function getLoadoutForMode(mode) {
+  if (mode === 'gungame') return GUNGAME_LADDER;
+  if (mode === 'sticks') return STICKS_LOADOUT;
+  return NORMAL_LOADOUT;
+}
+
+let currentWeapon = 'pistol';
+const ammoState = {}; // populated on join/respawn/mode change
+for (const w in WEAPONS) ammoState[w] = WEAPONS[w].mag;
+let reloading = false;
+let reloadTimer = null;     // setTimeout id - switching weapon cancels it
+let lastShot = 0;           // timestamp of last shot (per-weapon interval)
+let triggerHeld = false;
+let myGrenades = 3;         // server counts these too; snapshot keeps us honest
+let lastMeleeAt = 0;
+let meleeAnimUntil = 0;
+let projCounter = 0;        // unique projectile ids: "<myId>-<n>"
+const isADS = () => joined && myAlive && (keys.ShiftLeft || keys.ShiftRight) && slideTime <= 0;  // no ADS while sliding
+
+// Movement upgrades
+let sprintUntil = 0;    // double-tap W sprint expiry timestamp
+let lastWTapAt = 0;
+const isSprinting = () => joined && myAlive && !isADS() && ((keys.ControlLeft || keys.ControlRight) || (keys.KeyW && performance.now() < sprintUntil));
+let isCrouching = false;    // held C
+let crouchEyeHeight = 1.15;
+let standEyeHeight = 1.7;
+let slideTime = 0;
+let slideDir = new THREE.Vector3();
+let slideSpeed = 0;
+let _prevCrouchKey = false;
+const SLIDE_MAX_TIME = 0.7;
+const SLIDE_INITIAL_SPEED = 11;
+const SLIDE_END_SPEED = 3;
+const SLIDE_COOLDOWN_MS = 2000;  // sliding limited to 1 every 2 seconds
+let slideReadyAt = 0;
+function tryStartSlide() {
+  const now = performance.now();
+  if (now < slideReadyAt) return false;
+  slideReadyAt = now + SLIDE_COOLDOWN_MS;
+  slideTime = SLIDE_MAX_TIME;
+  return true;
+}
+
+// Spectate state
+let isSpectating = false;
+let spectateTargetId = null;
+
+// Heal pickup throttling
+let lastHealRequest = 0;
+const HEAL_REQUEST_COOLDOWN = 1000;
+
+// Heal flash display
+let healFlashUntil = 0;
+
+// ---------- input state ----------
+const keys = {};
+let pointerLocked = false;
+let dragging = false;     // drag-look fallback if pointer lock is unavailable
+let lastMouse = { x: 0, y: 0 };
+
+/* ================================================================
+   THREE.JS SCENE - arena, lights, crates
+   ================================================================ */
+const canvas = $('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5e5);
+scene.fog = new THREE.Fog(0x87b5e5, 35, 110);   // soft distance fog
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 300);
+camera.rotation.order = 'YXZ';                  // yaw first, then pitch - no roll
+scene.add(camera);                              // so the gun (child of camera) shows
+
+// Lights: sky/ground ambient + one sun. No shadows - Chromebooks are weak!
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x5a6b4a, 0.9));
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.2);
+sun.position.set(30, 50, 20);
+scene.add(sun);
+
+// Ground (60x60 arena) + a subtle checker so movement is easy to see.
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 90),
+  new THREE.MeshLambertMaterial({ color: 0x6fae5a })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const grid = new THREE.GridHelper(90, 45, 0xffffff, 0xffffff);
+grid.material.transparent = true; grid.material.opacity = 0.12;
+grid.position.y = 0.02;
+scene.add(grid);
+
+// ---------- obstacles: every box is BOTH a mesh and a solid ----------
+// `colliders` is the generalized solids list (crates, walls, floors,
+// stairs, roofs...). Player physics steps UP onto a solid when its top is
+// within 0.55m of your feet, so 1m crates are jumpable and the 0.5m stair
+// steps below can simply be walked up. See supportHeight() further down.
+const ARENA_HALF = 45;                    // arena is 90 x 90 (1.5x scale), from -45 to +45
+const colliders = [];                     // {minX,maxX,minZ,maxZ,minY,maxY}
+const obstacleMeshes = [];                // for raycast (bullets hitting walls)
+const crateColors = [0xb5651d, 0x8f5a2b, 0xa9713f, 0x9c6b30];
+
+function addBox(cx, cz, w, h, d, color, cy = null) {
+  cx *= 1.5; cz *= 1.5; w *= 1.5; d *= 1.5;   // the map is 1.5x bigger (XZ footprint; heights unchanged)
+  const y = cy === null ? h / 2 : cy;     // cy = centre height (default: on ground)
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color })
+  );
+  mesh.position.set(cx, y, cz);
+  scene.add(mesh);
+  obstacleMeshes.push(mesh);
+  colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, minY: y - h / 2, maxY: y + h / 2 });
+  return mesh;
+}
+// Wall-run helpers: a wall along X from x1 to x2 at fixed z (and vice versa).
+const wallX = (x1, x2, z, h, c) => addBox((x1 + x2) / 2, z, Math.abs(x2 - x1), h, 0.5, c);
+const wallZ = (z1, z2, x, h, c) => addBox(x, (z1 + z2) / 2, 0.5, h, Math.abs(z2 - z1), c);
+let ci = 0;                               // cycles crate colours deterministically
+const nextCrate = () => crateColors[(ci++) % crateColors.length];
+
+function buildDepot() {
+// Boundary walls (so nobody walks off the edge of the world)
+addBox(0, -30.5, 62, 4, 1, 0x5b6b7f);
+addBox(0,  30.5, 62, 4, 1, 0x5b6b7f);
+addBox(-30.5, 0, 1, 4, 62, 0x5b6b7f);
+addBox( 30.5, 0, 1, 4, 62, 0x5b6b7f);
+
+// --- Centre platform (step/jump up 0.5m, then 1m crates on top) ----------
+addBox(0, 0, 6, 0.5, 6, 0x8d99a6);
+addBox(-1.5, -1, 1, 1, 1, nextCrate(), 1.0);
+addBox(1.5, 1, 1, 1, 1, nextCrate(), 1.0);
+addBox(4.2, 0, 1, 1, 1, nextCrate());                 // 1m jumpable crates
+addBox(-4.2, 2, 1, 1, 1, nextCrate());
+
+// --- Scattered jumpable cover: 1m crates and 1m low walls -----------------
+for (const [x, z] of [[-7,-14],[7,14],[-7,15],[7,-15],[-15,-2],[15,2],[2,-7],[-2,7],[-24,8],[24,-8],[8,24],[-8,-24]])
+  addBox(x, z, 1, 1, 1, nextCrate());
+addBox(-12, -5, 4, 1, 0.8, 0x7a8ba0);                  // low walls you can jump onto
+addBox(12, 5, 4, 1, 0.8, 0x7a8ba0);
+addBox(-5, 12, 0.8, 1, 4, 0x7a8ba0);
+addBox(5, -20, 0.8, 1, 4, 0x7a8ba0);
+addBox(20, -18, 2, 2, 2, nextCrate());                 // a couple of big crates
+addBox(-20, 18, 2, 2, 2, nextCrate());
+
+/* --- STRUCTURE A: warehouse (NW) with stairs to a roof platform ----------
+   Footprint x -21..-9, z -21..-11, walls 3.5m high, door gaps in the
+   north, south and west walls. Inside: a partial partition, pillars and
+   crates. Stairs run up the west interior (0.5m steps) through an opening
+   in the roof slab onto the roof (top at 3.5m). */
+{
+  const C = 0x9c5b4a, ROOF = 0x6b4a3a, H = 3.5;
+  wallX(-21, -16, -21, H, C); wallX(-14, -9, -21, H, C);        // north wall (door gap)
+  wallX(-21, -12, -11, H, C); wallX(-10, -9, -11, H, C);        // south wall (door gap)
+  wallZ(-21, -17, -21, H, C); wallZ(-15, -11, -21, H, C);       // west wall (door gap)
+  wallZ(-21, -11, -9, H, C);                                    // east wall
+  wallX(-17, -13, -15, H, C);                                   // interior partition
+  addBox(-16, -18, 0.8, 3.3, 0.8, 0x7a6a5f, 1.65);              // pillars
+  addBox(-12, -18, 0.8, 3.3, 0.8, 0x7a6a5f, 1.65);
+  addBox(-11, -12.5, 1, 1, 1, nextCrate());                     // interior crates
+  addBox(-18.5, -13, 1, 1, 1, nextCrate());
+  addBox(-13.5, -16, 9.4, 0.4, 10.4, ROOF, 3.3);                // roof slab (top 3.5), west strip left open
+  for (let i = 0; i < 7; i++)                                   // staircase: tops 0.5 ... 3.5
+    addBox(-19.4, -12.5 - i * 0.9, 2.2, 0.5 * (i + 1), 0.95, 0xb08a63);
+  addBox(-13, -20.6, 9, 1, 0.4, C, 4.0);                        // roof parapet (jumpable cover)
+  addBox(-9.4, -16, 0.4, 1, 9, C, 4.0);
+  addBox(-12, -19, 1, 1, 1, nextCrate(), 4.0);                  // crate on the roof
+}
+
+/* --- STRUCTURE B: 2-level house (SE) with balcony floor ------------------
+   Footprint x 10..21, z 11..23, walls 3.2m, doors north/south/west.
+   Ground floor has a partition wall with a doorway. An upper floor slab
+   (top 3.0m) covers the north/west half forming a balcony over the south
+   room; stairs along the east wall (0.5m steps, open above them) reach it. */
+{
+  const C = 0x7a8ba0, H = 3.2;
+  wallX(10, 13, 11, H, C); wallX(15, 21, 11, H, C);              // north wall (door gap)
+  wallX(10, 17, 23, H, C); wallX(19, 21, 23, H, C);              // south wall (door gap)
+  wallZ(11, 16, 10, H, C); wallZ(18, 23, 10, H, C);              // west wall (door gap)
+  wallZ(11, 23, 21, H, C);                                       // east wall
+  wallX(10, 14, 17, H, C); wallX(16, 18, 17, H, C);              // partition (doorway gap 14-16)
+  addBox(14.2, 14.2, 8.8, 0.4, 6.8, 0x5f7086, 2.8);              // upper floor slab (top 3.0)
+  for (let i = 0; i < 6; i++)                                    // stairs: tops 0.5 ... 3.0
+    addBox(19.6, 21.5 - i * 0.9, 1.8, 0.5 * (i + 1), 0.95, 0xb08a63);
+  addBox(12.5, 17.4, 5, 1, 0.35, C, 3.5);                        // balcony railing (low, jumpable)
+  addBox(15, 13, 1, 1, 1, nextCrate(), 3.5);                     // crates up on the floor
+  addBox(12, 20, 1, 1, 1, nextCrate());                          // crates downstairs
+  addBox(19.5, 12.5, 1, 1, 1, nextCrate(), 3.5);
+}
+
+
+}
+
+function addMedkit(x, y, z) {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.8), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  const crossMat = new THREE.MeshLambertMaterial({ color: 0x2ecc71 });
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.54, 0.16), crossMat);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, 0.5), crossMat);
+  g.add(box, c1, c2);
+  g.position.set(x * 1.5, y, z * 1.5);
+  scene.add(g);
+  healsState.push({ pos: new THREE.Vector3(x * 1.5, y, z * 1.5), collected: false, mesh: g });
+}
+const HEAL_POINTS = {
+  depot:  [[0, 1.5, 0], [-24, 0.5, 18], [24, 0.5, -18]],
+  canyon: [[-15, 2.5, -18], [18, 3.8, -14], [0, 0.5, 10]],
+  town:   [[0, 0.5, 0], [-19, 0.5, -19], [19, 0.5, 19]],
+};
+function buildBoundaries() {
+  addBox(0, -30.5, 62, 4, 1, 0x5b6b7f);
+  addBox(0,  30.5, 62, 4, 1, 0x5b6b7f);
+  addBox(-30.5, 0, 1, 4, 62, 0x5b6b7f);
+  addBox( 30.5, 0, 1, 4, 62, 0x5b6b7f);
+}
+function buildMap(mapId) {
+  obstacleMeshes.forEach(m => scene.remove(m));
+  obstacleMeshes.length = 0;
+  colliders.length = 0;
+  for (const h of healsState) { if (h.mesh) scene.remove(h.mesh); }
+  healsState.length = 0;
+  currentMap = mapId;
+  if (mapId === 'canyon') {
+    ground.material.color.setHex(0xd9b380);
+    buildBoundaries();
+    const rock = 0xde5c47, C2 = 0xc0a080;
+    addBox(-15, -18, 20, 2, 10, rock);                    // NW plateau (top 2)
+    addBox(-15, -12.5, 6, 1.5, 1, rock);                  // steps up its south side
+    addBox(-15, -11.5, 6, 1.0, 1, rock);
+    addBox(-15, -10.5, 6, 0.5, 1, rock);
+    addBox(15, -17, 1, 3, 1, C2); addBox(21, -17, 1, 3, 1, C2);   // watchtower legs
+    addBox(15, -11, 1, 3, 1, C2); addBox(21, -11, 1, 3, 1, C2);
+    addBox(18, -14, 8, 0.6, 8, C2, 3.1);                  // tower slab (top 3.4)
+    addBox(18, -17.8, 8, 1, 0.4, rock, 3.9);              // parapets (jumpable cover)
+    addBox(21.8, -14, 0.4, 1, 8, rock, 3.9);
+    for (let i = 0; i < 6; i++)                           // tower stairs, tops 3.0 -> 0.5
+      addBox(18, -9.5 + i * 0.95, 2.4, 3.0 - 0.5 * i, 0.95, 0xb08a63);
+    addBox(0, 10, 4, 4, 4, rock);                         // rock pillars
+    addBox(-20, 12, 4, 5, 4, rock);
+    addBox(20.5, 9, 3, 3.5, 6, rock);
+    addBox(-22, 17, 6, 2.5, 6, rock);                     // SW block + east steps
+    addBox(-18.5, 17, 1, 2.0, 6, rock);
+    addBox(-17.5, 17, 1, 1.0, 6, rock);
+    addBox(-16.5, 17, 1, 0.5, 6, rock);
+    wallX(8, 14, -1.7, 3, rock); wallX(16, 20, -1.7, 3, rock);   // ruined east wall (gap)
+    for (const [x, z] of [[-7, -4], [7, 12], [-4, 22], [12, 18], [-24, -6], [24, -8]])
+      addBox(x, z, 1, 1, 1, nextCrate());
+  } else if (mapId === 'town') {
+    ground.material.color.setHex(0x8a8d90);
+    buildBoundaries();
+    const C = 0x7a8ba0;
+    wallZ(-24, -14, -23.7, 3, C); wallX(-24, -14, -23.7, 3, C);  // NW building
+    wallZ(-24, -14, -14.3, 3, C);
+    wallX(-24, -19, -14.3, 3, C); wallX(-16, -14, -14.3, 3, C);  // south wall, door gap
+    wallZ(-14, 24, 23.7, 3, C); wallX(14, 24, 23.7, 3, C);       // SE building
+    wallZ(-14, 24, 14.3, 3, C);
+    wallX(14, 19, -14.3, 3, C); wallX(21, 24, -14.3, 3, C);      // north wall, door gap
+    addBox(-19, -19, 1, 1, 1, nextCrate()); addBox(19, 19, 1, 1, 1, nextCrate());
+    addBox(0, -6.5, 6, 1.2, 3, 0x8f5a2b); addBox(8, 9.5, 4, 1.2, 3, 0x8f5a2b);  // market stalls
+    addBox(-3, 0, 0.8, 1, 4, C); addBox(3, -2, 0.8, 1, 4, C);    // street barriers
+    addBox(-6, 14, 1, 1, 1, nextCrate()); addBox(6, -14, 1, 1, 1, nextCrate());
+    addBox(12, 2, 1, 1, 1, nextCrate()); addBox(-12, -2, 1, 1, 1, nextCrate());
+  } else {
+    ground.material.color.setHex(0x6fae5a);
+    buildDepot();
+  }
+  for (const [x, y, z] of (HEAL_POINTS[mapId] || HEAL_POINTS.depot)) addMedkit(x, y, z);
+}
+buildMap(currentMap);
+
+// ---------- my gun viewmodels: one simple box/cylinder model per weapon ---
+// All four live in `gun` (the holder stuck to the camera); only the current
+// weapon's model is visible. `muzzle` tracks the active model's tip.
+const gun = new THREE.Group();
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
+const gunAccent = new THREE.MeshLambertMaterial({ color: 0xe8490f });
+const woodMat = new THREE.MeshLambertMaterial({ color: 0x8f5a2b });
+const gunModels = {};   // weapon -> {group, muzzle}
+function makeGunModel(name, builder) {
+  const g = new THREE.Group();
+  const part = (w, h, d, x, y, z, mat = gunMat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); g.add(m); return m;
+  };
+  const tube = (r, len, x, y, z, mat = gunMat) => {   // cylinder pointing forward (-Z)
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+    m.rotation.x = Math.PI / 2; m.position.set(x, y, z); g.add(m); return m;
+  };
+  const muzzle = new THREE.Object3D();
+  builder(part, tube, muzzle);
+  g.add(muzzle);
+  g.visible = false;
+  gun.add(g);
+  gunModels[name] = { group: g, muzzle };
+  return g;
+}
+makeGunModel('pistol', (p, t, mz) => {                // short and snappy
+  p(0.09, 0.14, 0.34, 0, 0, -0.05);
+  p(0.06, 0.06, 0.16, 0, 0.02, -0.28);
+  p(0.03, 0.08, 0.03, 0, 0.10, -0.30);
+  p(0.09, 0.18, 0.11, 0, -0.13, 0.08, gunAccent);
+  mz.position.set(0, 0.02, -0.38);
+});
+makeGunModel('shotgun', (p, t, mz) => {               // long barrel + wood pump
+  p(0.10, 0.15, 0.55, 0, 0, 0.05);
+  t(0.045, 0.62, 0, 0.04, -0.35);
+  p(0.11, 0.10, 0.30, 0, -0.04, -0.38, woodMat);      // pump grip
+  p(0.10, 0.20, 0.24, 0, -0.04, 0.38, woodMat);       // stock
+  p(0.03, 0.09, 0.03, 0, 0.13, -0.60);
+  mz.position.set(0, 0.04, -0.68);
+});
+makeGunModel('sniper', (p, t, mz) => {                // longest, thin barrel + scope tube
+  p(0.09, 0.13, 0.60, 0, 0, 0.08);
+  t(0.028, 0.85, 0, 0.03, -0.55);
+  t(0.045, 0.34, 0, 0.13, -0.12);                     // scope cylinder on top
+  p(0.10, 0.22, 0.26, 0, -0.05, 0.42, gunAccent);
+  mz.position.set(0, 0.03, -1.0);
+});
+makeGunModel('launcher', (p, t, mz) => {              // fat tube
+  t(0.10, 0.70, 0, 0.03, -0.20, gunMat);
+  t(0.115, 0.20, 0, 0.03, -0.48, gunAccent);          // orange muzzle ring
+  p(0.12, 0.16, 0.30, 0, -0.05, 0.15);
+  p(0.09, 0.18, 0.11, 0, -0.14, 0.22, gunAccent);
+  mz.position.set(0, 0.03, -0.60);
+});
+  // additional gun models for all weapons (reusing builder helpers)
+  makeGunModel('smg', (p, t, mz) => {               // compact SMG
+    p(0.07, 0.12, 0.45, 0, 0, -0.02);
+    t(0.035, 0.55, 0, 0.02, -0.30);
+    p(0.04, 0.08, 0.04, 0, 0.12, -0.35);
+    mz.position.set(0, 0.02, -0.55);
+  });
+  makeGunModel('assault', (p, t, mz) => {          // assault rifle
+    p(0.09, 0.14, 0.55, 0, 0, 0.02);
+    t(0.03, 0.70, 0, 0.04, -0.40);
+    p(0.07, 0.18, 0.20, 0, -0.10, 0.30, woodMat);
+    p(0.05, 0.12, 0.10, 0, -0.20, 0.50, woodMat);
+    mz.position.set(0, 0.03, -0.70);
+  });
+  makeGunModel('marksman', (p, t, mz) => {        // marksman rifle
+    p(0.08, 0.12, 0.58, 0, 0, 0.03);
+    t(0.03, 0.65, 0, 0.03, -0.45);
+    p(0.05, 0.10, 0.15, 0, -0.05, 0.40, gunAccent);
+    mz.position.set(0, 0.03, -0.85);
+  });
+  makeGunModel('lmg', (p, t, mz) => {              // light machine gun
+    t(0.12, 0.80, 0, 0.05, -0.25, gunMat);
+    t(0.13, 0.25, 0, 0.05, -0.55, gunAccent);
+    p(0.10, 0.20, 0.40, 0, -0.05, 0.15);
+    p(0.08, 0.15, 0.10, 0, -0.18, 0.30, gunAccent);
+    mz.position.set(0, 0.03, -0.55);
+  });
+  makeGunModel('ballistic', (p, t, mz) => {        // ballistic knife
+    p(0.05, 0.08, 0.20, 0, 0, 0);
+    // no tube, just hilt
+    mz.position.set(0, 0.02, -0.25);
+  });
+  makeGunModel('crossbow', (p, t, mz) => {          // crossbow
+    p(0.07, 0.10, 0.45, 0, 0, 0);
+    t(0.03, 0.35, 0, 0.02, -0.20);
+    p(0.04, 0.07, 0.04, 0, 0.08, -0.30);
+    mz.position.set(0, 0.02, -0.55);
+  });
+  makeGunModel('tomahawk', (p, t, mz) => {          // tomahawk
+    p(0.07, 0.10, 0.30, 0, 0, 0);
+    // no tube
+    mz.position.set(0, 0.02, -0.35);
+  });
+  let muzzle = gunModels.pistol.muzzle;   // updated on weapon switch
+gun.position.set(0.32, -0.30, -0.55);
+camera.add(gun);
+function showGunModel(weapon) {
+  for (const [name, m] of Object.entries(gunModels)) m.group.visible = (name === weapon);
+  muzzle = gunModels[weapon].muzzle;
+  flashSprite.position.copy(muzzle.position);
+  flashLight.position.copy(muzzle.position);
+}   // (initial model shown after the flash is created, below)
+
+// Muzzle flash: a flat star sprite + brief light, shown for a few frames.
+const flashCanvas = document.createElement('canvas'); flashCanvas.width = flashCanvas.height = 64;
+{
+  const g = flashCanvas.getContext('2d');
+  g.translate(32, 32); g.fillStyle = '#ffd23f';
+  for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.fillRect(-3, -30, 6, 30); }
+  g.fillStyle = '#fff6c9'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill();
+}
+const flashSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: new THREE.CanvasTexture(flashCanvas), transparent: true, depthWrite: false }));
+flashSprite.scale.set(0.45, 0.45, 1);
+flashSprite.position.copy(muzzle.position);
+flashSprite.visible = false;
+gun.add(flashSprite);
+const flashLight = new THREE.PointLight(0xffc266, 0, 9);
+flashLight.position.copy(muzzle.position);
+gun.add(flashLight);
+showGunModel('pistol');
+let flashUntil = 0, gunKick = 0;
+
+/* ================================================================
+   REMOTE PLAYERS - body/head/gun boxes + nameplate sprite
+   ================================================================ */
+const remotes = new Map();   // id -> {group, parts, targetPos, yaw, ...}
+const enemyColors = [0xe8490f, 0x1e90ff, 0x9b30ff, 0xffc400, 0x00c2a8, 0xff4fa3];
+
+function makeNameSprite(name, colorCss) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  g.beginPath(); g.roundRect(28, 8, 200, 48, 14); g.fill();
+  g.fillStyle = colorCss; g.beginPath(); g.arc(48, 32, 9, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 26px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(name.slice(0, 14), 140, 34);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  sp.scale.set(1.7, 0.42, 1);
+  sp.position.y = 2.25;
+  return sp;
+}
+
+function createRemote(p) {
+  const color = enemyColors[p.id % enemyColors.length];
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x222831 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xf2c49b });
+  const group = new THREE.Group();
+
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.35), dark); legs.position.y = 0.38;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.75, 0.4), mat); torso.position.y = 1.12;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), skin); head.position.y = 1.72;
+  // One gun mesh per weapon; only the carried one shows (length changes
+  // with the weapon broadcast in each snapshot).
+  const gunMeshes = {};
+  for (const [w, len, thick] of [['pistol', 0.45, 0.10], ['shotgun', 0.85, 0.11],
+                                 ['sniper', 1.25, 0.08], ['launcher', 0.70, 0.20],
+                                 ['smg', 0.55, 0.08], ['assault', 0.60, 0.08],
+                                 ['marksman', 1.00, 0.07], ['lmg', 0.90, 0.12],
+                                 ['ballistic', 0.20, 0.08], ['crossbow', 0.80, 0.07],
+                                 ['tomahawk', 0.35, 0.07]]) {
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(thick, 0.13, len), dark);
+    gm.position.set(0.28, 1.15, -0.25 - len / 2);
+    gm.visible = false;
+    group.add(gm);
+    gunMeshes[w] = gm;
+  }
+  // Invisible, generous hitbox so shots feel fair (raycast targets this).
+  const hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.95, 0.85),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  hitbox.position.y = 0.98;
+  hitbox.userData.playerId = p.id;
+  const headHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.6),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  headHitbox.position.y = 1.68;
+  headHitbox.userData.playerId = p.id;
+  headHitbox.userData.head = true;
+  group.add(legs, torso, head, hitbox, headHitbox);
+  group.add(makeNameSprite(p.name, '#' + color.toString(16).padStart(6, '0')));
+  scene.add(group);
+  const remote = {
+    group, hitbox, headHitbox, name: p.name, weapon: p.weapon || 'pistol',
+    setWeapon(w) {
+      this.weapon = w;
+      for (const [name, gm] of Object.entries(gunMeshes)) gm.visible = (name === w);
+    },
+    targetPos: new THREE.Vector3(...p.pos), targetYaw: p.yaw, targetPitch: p.pitch || 0,
+    scaleY: 1, poseX: 0, poseTarget: 'stand',
+  };
+  remote.setWeapon(remote.weapon);
+  return remote;
+}
+
+/* ================================================================
+   SOUNDS - tiny WebAudio synth (no audio files needed)
+   ================================================================ */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no sound */ } }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(freq, dur, type = 'square', vol = 0.15, slideTo = null) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+}
+function soundShoot(weapon = 'pistol') {
+  if (!audioCtx) return;
+  const big = weapon === 'sniper' || weapon === 'launcher';
+  const dur = big ? 0.25 : weapon === 'shotgun' ? 0.2 : 0.12;
+  const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const g = audioCtx.createGain(); g.gain.value = big ? 0.5 : 0.35;
+  const f = audioCtx.createBiquadFilter(); f.type = 'lowpass';
+  f.frequency.value = weapon === 'shotgun' ? 1600 : 2400;
+  src.connect(f).connect(g).connect(audioCtx.destination); src.start();
+  beep(big ? 130 : 220, big ? 0.18 : 0.08, 'square', 0.12, 50);
+}
+function soundBoom(dist = 0) {
+  if (!audioCtx) return;
+  const vol = clamp(0.5 - dist * 0.012, 0.05, 0.5);
+  beep(90, 0.4, 'sawtooth', vol, 35);
+  beep(55, 0.5, 'square', vol * 0.8, 30);
+}
+const soundSwing = () => beep(600, 0.12, 'sine', 0.15, 180);
+const soundThrow = () => beep(300, 0.15, 'sine', 0.12, 500);
+const soundHit = () => beep(1200, 0.07, 'square', 0.16);
+const soundKill = () => { beep(880, 0.12, 'square', 0.18); setTimeout(() => beep(1320, 0.18, 'square', 0.18), 90); };
+const soundHurt = () => beep(140, 0.18, 'sawtooth', 0.22, 70);
+const soundReload = () => { beep(500, 0.05, 'square', 0.12); setTimeout(() => beep(350, 0.05, 'square', 0.12), 250); setTimeout(() => beep(700, 0.06, 'square', 0.14), 1100); };
+
+/* ================================================================
+   TRACERS + muzzle flash
+   ================================================================ */
+const tracers = [];   // {line, until}
+function drawTracer(from, to) {
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.95 }));
+  scene.add(line);
+  tracers.push({ line, until: performance.now() + 75 });
+}
+function showFlash() {
+  flashSprite.visible = true;
+  flashSprite.material.rotation = Math.random() * Math.PI;
+  flashLight.intensity = 2.2;
+  flashUntil = performance.now() + 45;
+  gunKick = 1;   // recoils in the animation loop
+}
+
+/* ================================================================
+   PROJECTILES + EXPLOSIONS
+   The OWNER simulates their projectile (gravity, bouncing, impact)
+   and announces the explosion; everyone else simulates their own copy
+   from the same spawn pos/vel, so all copies detonate near-together.
+   The server re-validates the explosion and applies the damage.
+   ================================================================ */
+const DIRECT_KINDS = ['launcher', 'ballistic', 'crossbow', 'tomahawk'];
+const isDirectKind = k => DIRECT_KINDS.includes(k);
+const projectiles = [];            // {id,kind,pos,vel,mesh,owner,mine,fuseAt,dead}
+const explodedIds = new Set();     // projIds already exploded here (dedupe)
+const explosionFx = [];            // {mesh, light, until, start}
+
+const nukeFx = [];
+let nukeShakeUntil = 0;
+function spawnNukeFx() {
+  const now = performance.now();
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, depthWrite: false }));
+  flash.position.set(0, 2, 0); scene.add(flash);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 16, 14), new THREE.MeshBasicMaterial({ color: 0xcc6633, transparent: true, opacity: 0.85, depthWrite: false }));
+  stem.position.set(0, 8, 0); scene.add(stem);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(4, 20, 14), new THREE.MeshBasicMaterial({ color: 0xe08a4c, transparent: true, opacity: 0.9, depthWrite: false }));
+  cap.position.set(0, 17, 0); scene.add(cap);
+  nukeFx.push({ flash, stem, cap, start: now });
+  nukeShakeUntil = now + 1800;
+  soundBoom(0.01);
+  setTimeout(() => soundBoom(0.05), 350);
+}
+
+function spawnExplosionFx(pos) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 18, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff8c3b, transparent: true, opacity: 0.9, depthWrite: false })
+  );
+  mesh.position.copy(pos);
+  const light = new THREE.PointLight(0xff9a4d, 3, 16);
+  mesh.add(light);
+  scene.add(mesh);
+  explosionFx.push({ mesh, light, start: performance.now(), until: performance.now() + 420 });
+  const d = camera.position.distanceTo(pos);
+  soundBoom(d);
+}
+
+function spawnProjectile(kind, id, pos, vel, owner, mine) {
+  const matColor = ({ launcher: 0xffb02e, ballistic: 0xd9dee6, crossbow: 0x8f5a2b, tomahawk: 0xb8bfc9, thrown: 0x3f6b3a })[kind] || 0x3f6b3a;
+  let mesh;
+  if (kind === 'tomahawk') {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 18), new THREE.MeshBasicMaterial({ color: matColor }));
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.34), new THREE.MeshBasicMaterial({ color: 0x8f5a2b }));
+    mesh.add(handle);
+  } else {
+    mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(kind === 'launcher' ? 0.17 : 0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: matColor })
+    );
+  }
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  const pr = { id, kind, pos: pos.clone(), vel: vel.clone(), mesh, owner, mine,
+               fuseAt: performance.now() + 2000, dead: false, age: 0, travelled: 0 };
+  projectiles.push(pr);
+  return pr;
+}
+
+function removeProjectile(pr) {
+  pr.dead = true;
+  scene.remove(pr.mesh);
+  pr.mesh.geometry.dispose(); pr.mesh.material.dispose();
+}
+
+// Detonate a local projectile copy. Only the owner tells the server.
+function explodeProjectile(pr) {
+  if (pr.dead || explodedIds.has(pr.id)) return;
+  explodedIds.add(pr.id);
+  const at = pr.pos.clone();
+  removeProjectile(pr);
+  spawnExplosionFx(at);
+  if (pr.mine) send({ type: 'explode', pos: at.toArray(), owner: myId, kind: pr.kind, projId: pr.id });
+}
+
+// Distance from a projectile point to a vertical player capsule
+// (feet -> feet+1.8): clamp the point's height onto the capsule segment.
+function capsuleHit(feet, p, radius = 0.55) {
+  const cy = clamp(p.y, feet.y, feet.y + 1.8);
+  const dx = p.x - feet.x, dy = p.y - cy, dz = p.z - feet.z;
+  return dx * dx + dy * dy + dz * dz < radius * radius;
+}
+
+// One physics step for a projectile; returns false when it detonated.
+function stepProjectile(pr, dt) {
+  if (pr.stuckTo !== undefined) {
+    const feet = pr.stuckTo === 'local' ? playerPos : (remotes.get(pr.stuckTo)?.group.position);
+    if (feet) { pr.pos.copy(feet).add(pr.stuckOffset); pr.mesh.position.copy(pr.pos); }
+    if (performance.now() - pr.stuckAt >= 1000) { explodeProjectile(pr); return false; }
+    return true;
+  }
+  const R = 0.15;
+  const speed = pr.vel.length();
+  const steps = Math.max(1, Math.ceil((speed * dt) / 0.18));  // substep: no tunnelling through walls
+  const h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    pr.age += h;
+    const g = (currentMode === 'sticks' && /ballistic|crossbow|tomahawk/.test(pr.kind)) ? 0 : ({ launcher: 7, ballistic: 9, crossbow: 11, tomahawk: 11, thrown: 12 })[pr.kind] || 12;
+    pr.vel.y -= g * h;  // gravity per kind
+    pr.travelled += pr.vel.length() * h;
+    pr.pos.addScaledVector(pr.vel, h);
+
+    // Ground plane
+    if (pr.pos.y < R) {
+      if (pr.kind === 'ballistic') { removeProjectile(pr); return false; }
+      if (pr.kind === 'crossbow') { pr.stuckTo = 'wall'; pr.stuckPos = pr.pos.clone(); pr.stuckOffset = new THREE.Vector3(); pr.stuckAt = performance.now(); pr.mesh.position.copy(pr.pos); return true; }
+      if (isDirectKind(pr.kind)) { explodeProjectile(pr); return false; }
+      pr.pos.y = R;
+      if (pr.vel.y < 0) pr.vel.y = -pr.vel.y * 0.45;            // bounce damping 0.45
+      if (Math.abs(pr.vel.y) < 1.2) pr.vel.y = 0;
+      pr.vel.x *= 0.7; pr.vel.z *= 0.7;                          // friction
+    }
+    // Solid boxes (expanded by the projectile radius)
+    for (const c of colliders) {
+      if (pr.pos.x > c.minX - R && pr.pos.x < c.maxX + R &&
+          pr.pos.y > c.minY - R && pr.pos.y < c.maxY + R &&
+          pr.pos.z > c.minZ - R && pr.pos.z < c.maxZ + R) {
+        if (pr.kind === 'ballistic') { removeProjectile(pr); return false; }
+        if (pr.kind === 'crossbow') { pr.stuckTo = 'wall'; pr.stuckPos = pr.pos.clone(); pr.stuckOffset = new THREE.Vector3(); pr.stuckAt = performance.now(); pr.mesh.position.copy(pr.pos); return true; }
+        if (isDirectKind(pr.kind)) { explodeProjectile(pr); return false; }
+        // Thrown: push out along the shallowest axis and bounce off it.
+        const pens = [
+          ['x', Math.min(pr.pos.x - (c.minX - R), (c.maxX + R) - pr.pos.x)],
+          ['y', Math.min(pr.pos.y - (c.minY - R), (c.maxY + R) - pr.pos.y)],
+          ['z', Math.min(pr.pos.z - (c.minZ - R), (c.maxZ + R) - pr.pos.z)],
+        ].sort((a, b) => a[1] - b[1]);
+        const axis = pens[0][0];
+        if (axis === 'x') {
+          pr.pos.x = (pr.pos.x - c.minX < c.maxX - pr.pos.x) ? c.minX - R : c.maxX + R;
+          pr.vel.x = -pr.vel.x * 0.45; pr.vel.y *= 0.85; pr.vel.z *= 0.85;
+        } else if (axis === 'z') {
+          pr.pos.z = (pr.pos.z - c.minZ < c.maxZ - pr.pos.z) ? c.minZ - R : c.maxZ + R;
+          pr.vel.z = -pr.vel.z * 0.45; pr.vel.x *= 0.85; pr.vel.y *= 0.85;
+        } else {
+          pr.pos.y = (pr.pos.y - c.minY < c.maxY - pr.pos.y) ? c.minY - R : c.maxY + R;
+          pr.vel.y = -pr.vel.y * 0.45; pr.vel.x *= 0.7; pr.vel.z *= 0.7;
+        }
+        break;
+      }
+    }
+    // Launcher shells also detonate on hitting a PLAYER (thrown grenades
+    // do not - they only explode on their fuse). The owner is ignored for
+    // the first ~0.15s / ~1m so the shell spawning at our own muzzle
+    // can't instantly self-detonate; after that, even we can be hit.
+    if (isDirectKind(pr.kind)) {
+      const grace = pr.age <= 0.15 || pr.travelled <= 1.0;
+      let hitId = null, hitFeet = null;
+      for (const r of remotes.values()) {
+        if (!r.group.visible) continue;
+        const isOwner = !pr.mine && r.hitbox.userData.playerId === pr.owner;
+        if (isOwner && grace) continue;
+        if (capsuleHit(r.group.position, pr.pos)) { hitId = r.hitbox.userData.playerId; hitFeet = r.group.position; break; }
+      }
+      if (hitId === null && pr.mine && !grace && capsuleHit(playerPos, pr.pos)) { hitId = 'local'; hitFeet = playerPos; }
+      if (hitId === null && !pr.mine && capsuleHit(playerPos, pr.pos)) { hitId = 'local'; hitFeet = playerPos; }
+      if (hitId !== null) {
+        if (pr.kind === 'crossbow') {
+          // Bolt sticks into the player for 2s, then detonates.
+          pr.stuckTo = hitId;
+          pr.stuckOffset = pr.pos.clone().sub(hitFeet);
+          pr.stuckAt = performance.now();
+          pr.mesh.position.copy(pr.pos);
+          return true;
+        }
+        explodeProjectile(pr); return false;
+      }
+    }
+    pr.mesh.position.copy(pr.pos);
+    if (pr.kind === 'tomahawk') pr.mesh.rotation.x += h * 18;
+  }
+  return true;
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i];
+    if (pr.dead) { projectiles.splice(i, 1); continue; }
+    if (pr.kind === 'thrown' && performance.now() >= pr.fuseAt) {
+      explodeProjectile(pr); projectiles.splice(i, 1); continue;
+    }
+    if (!stepProjectile(pr, dt)) projectiles.splice(i, 1);
+  }
+  const now = performance.now();
+  for (let i = explosionFx.length - 1; i >= 0; i--) {
+    const fx = explosionFx[i];
+    const t = (now - fx.start) / 420;
+    fx.mesh.scale.setScalar(0.5 + t * 5.5);
+    fx.mesh.material.opacity = 0.9 * (1 - t);
+    fx.light.intensity = 3 * (1 - t);
+    if (now >= fx.until) {
+      scene.remove(fx.mesh);
+      fx.mesh.geometry.dispose(); fx.mesh.material.dispose();
+      explosionFx.splice(i, 1);
+    }
+  }
+}
+
+/* ================================================================
+   COLLISION - generalized support-height ground
+   The player is a box 0.8 wide, 1.8 tall standing at `pos` (feet).
+   - supportHeight(): the highest solid top overlapping your XZ whose
+     top is within a 0.55m step-up tolerance of your feet. Stair steps
+     rise 0.5m, so they are simply walked up; 1m crates need a jump.
+   - collidesAt(): horizontal blocking only vs solids whose top is
+     ABOVE feet+0.55 (too tall to step onto) and whose underside is
+     below your head - so floors you stand on never block you.
+   ================================================================ */
+const STEP_TOLERANCE = 0.55;
+function supportHeight(x, z, maxTop) {
+  let best = 0;                                   // ground plane is y=0
+  for (const c of colliders) {
+    if (x + 0.35 > c.minX && x - 0.35 < c.maxX && z + 0.35 > c.minZ && z - 0.35 < c.maxZ &&
+        c.maxY <= maxTop && c.maxY > best) best = c.maxY;
+  }
+  return best;
+}
+function collidesAt(x, y, z) {
+  const r = 0.4, h = 1.8;
+  if (x < -ARENA_HALF + r || x > ARENA_HALF - r || z < -ARENA_HALF + r || z > ARENA_HALF - r) return true;
+  for (const c of colliders) {
+    if (c.maxY <= y + STEP_TOLERANCE) continue;              // step-up-able: don't block
+    if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ &&
+        y + h > c.minY && y < c.maxY) return true;
+  }
+  return false;
+}
+
+/* ================================================================
+   NETWORKING - send/receive JSON with the Python server
+   ================================================================ */
+function send(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+function connect(name) {
+  $('status').textContent = `${WS_MODE_LABEL} - connecting to ${WS_URL} …`;
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    $('status').textContent = 'Connected! Joining…';
+    send({ type: 'join', name, mode: currentMode, map: currentMap, pin: ($('pin-input')?.value || '').trim() });
+  };
+
+  ws.onmessage = ev => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.type === 'denied') { $('status').textContent = msg.reason || 'Join denied.'; $('play-btn').disabled = false; }
+    else if (msg.type === 'welcome') onWelcome(msg);
+    else if (msg.type === 'players') onPlayers(msg.players || [], msg);
+    else if (msg.type === 'event') onEvent(msg);
+    else if (msg.type === 'projectile' && Array.isArray(msg.pos) && Array.isArray(msg.vel)) {
+      // Someone else's shell/grenade: simulate our own identical copy.
+      spawnProjectile(msg.kind, msg.id, new THREE.Vector3(...msg.pos),
+                      new THREE.Vector3(...msg.vel), msg.owner, false);
+    }
+  };
+
+  ws.onerror = () => { $('status').textContent = 'Could not connect - is the host running server.py?'; $('play-btn').disabled = false; };
+  ws.onclose = () => {
+    if (joined) { $('disconnect').style.display = 'flex'; }
+    else { $('status').textContent = 'Disconnected before joining.'; $('play-btn').disabled = false; }
+  };
+}
+
+function onWelcome(msg) {
+  myId = msg.id;
+  joined = true;
+  if (msg.mode) currentMode = msg.mode;
+  if (msg.map && msg.map !== currentMap) buildMap(msg.map);
+  else if (msg.map) currentMap = msg.map;
+  if (Array.isArray(msg.spawn)) playerPos.set(msg.spawn[0], msg.spawn[1], msg.spawn[2]);
+  vy = 0; myHp = 100; myAlive = true;
+  isSpectating = false; spectateTargetId = null;
+  if (msg.myProfile) {
+    myProfile = msg.myProfile;
+    myWins = msg.myProfile.wins || 0; myStreak = msg.myProfile.streak || 0;
+    myBestStreak = msg.myProfile.bestStreak || 0; myLevel = msg.myProfile.level || 1; myXp = msg.myProfile.xp || 0;
+    addKillfeed(msg.myProfile.name, `Lv${myLevel} · Wins ${myWins} · Best streak ${myBestStreak}`, '👋');
+  }
+  // Fresh life = full mags, mode weapon out, 3 grenades, no reload in progress.
+  // (Gun Game: keep ladder position from state — NOT back to pistol.)
+  if (reloadTimer) { clearTimeout(reloadTimer); reloadTimer = null; }
+  reloading = false;
+  for (const w in WEAPONS) ammoState[w] = WEAPONS[w].mag;
+  if (currentMode === 'sticks') { ammoState.ballistic = 3; ammoState.crossbow = 4; ammoState.tomahawk = 1; }
+  let desired = 'pistol';
+  if (currentMode === 'gungame') desired = GUNGAME_LADDER[myGunIndex || 0];
+  else if (currentMode === 'sticks') desired = 'ballistic';
+  currentWeapon = desired; showGunModel(desired);
+  myGrenades = 3;
+  $('death-overlay').style.display = 'none';
+  if (deathTimer) { clearTimeout(deathTimer); deathTimer = null; }
+  updateAmmoHud(); updateHealthHud(); updateWeaponHud();
+  // First join: swap menu for HUD. After a respawn we are already in-game.
+  if ($('menu').style.display !== 'none') {
+    $('menu').style.display = 'none';
+    $('hud').style.display = 'block';
+    canvas.requestPointerLock?.();
+  }
+}
+
+function onPlayers(list, topMsg) {
+  if (topMsg) {
+    if (topMsg.mode) currentMode = topMsg.mode;
+    if (topMsg.map && topMsg.map !== currentMap) buildMap(topMsg.map);
+    roundState = topMsg.roundState || roundState;
+    winnerId = topMsg.winnerId; winnerName = topMsg.winnerName || '';
+    aliveCount = topMsg.aliveCount || 0; roundNum = topMsg.roundNum || roundNum;
+    if (Array.isArray(topMsg.heals)) healsState.forEach((h, i) => {
+      if (i < topMsg.heals.length) { h.collected = !topMsg.heals[i]; if (h.mesh) h.mesh.visible = !!topMsg.heals[i]; }
+    });
+  }
+  // Update / create / remove remote player models.
+  const seen = new Set();
+  for (const p of list) {
+    if (p.id === myId) {                     // that's me
+      const wasAlive = myAlive;
+      myHp = p.hp; myAlive = p.alive;
+      if (typeof p.grenades === 'number') { myGrenades = p.grenades; updateWeaponHud(); }
+      if (typeof p.gunIndex === 'number' && p.gunIndex !== myGunIndex) {
+        myGunIndex = p.gunIndex;
+        if (currentMode === 'gungame') {
+          const want = GUNGAME_LADDER[myGunIndex];
+          if (want && want !== currentWeapon) { ammoState[want] = WEAPONS[want].mag; switchWeapon(want); }
+        }
+      }
+      myWins = p.wins ?? myWins; myStreak = p.streak ?? myStreak;
+      myBestStreak = p.bestStreak ?? myBestStreak; myLevel = p.level ?? myLevel; myXp = p.xp ?? myXp;
+      if (p.sticksAmmo && currentMode === 'sticks') {
+        ammoState.ballistic = p.sticksAmmo.ballistic;
+        ammoState.crossbow = p.sticksAmmo.crossbow;
+        ammoState.tomahawk = p.sticksAmmo.tomahawk;
+      }
+      $('nuke-hud').style.display = p.nukeReady ? 'block' : 'none';
+      if (p.alive) { isSpectating = false; spectateTargetId = null; }
+      updateHealthHud();
+      if (wasAlive && !myAlive) onDeath(null);   // died (event usually arrives first)
+      if (myAlive) $('death-overlay').style.display = 'none';
+      continue;
+    }
+    seen.add(p.id);
+    let r = remotes.get(p.id);
+    if (!r) { r = createRemote(p); remotes.set(p.id, r); }
+    r.name = p.name;
+    r.targetPos.set(p.pos[0], p.pos[1], p.pos[2]);
+    r.targetYaw = p.yaw; r.targetPitch = p.pitch || 0;
+    r.poseTarget = p.sliding ? 'slide' : (p.crouch ? 'crouch' : 'stand');
+    if (p.weapon && p.weapon !== r.weapon) r.setWeapon(p.weapon);
+    r.group.visible = !!p.alive;            // hide dead players
+    r.hitbox.userData.alive = !!p.alive;
+  }
+  for (const [id, r] of remotes) {
+    if (!seen.has(id)) { scene.remove(r.group); remotes.delete(id); }
+  }
+  $('player-count').textContent = `Players: ${list.length}` + (topMsg?.mode ? ` • ${MODE_LABELS[topMsg.mode] || topMsg.mode}` : '') + (topMsg?.map ? ` • ${MAP_LABELS[topMsg.map] || topMsg.map}` : '');
+  { const rt = $('round-timer'); if (topMsg && topMsg.mode === 'sticks' && typeof topMsg.roundTimeLeft === 'number') { rt.style.display = 'block'; rt.textContent = `⏱️ ${Math.floor(topMsg.roundTimeLeft / 60)}:${String(topMsg.roundTimeLeft % 60).padStart(2, '0')} — most kills wins!`; } else if (topMsg) rt.style.display = 'none'; }
+  renderScoreboards(list);
+}
+
+function addChat(name, text, isAdmin) {
+  const log = $('chat-log');
+  const div = document.createElement('div');
+  div.innerHTML = `<b${isAdmin ? ' class="chat-admin"' : ''}>${escapeHtml(name)}</b> ${escapeHtml(text)}`;
+  log.appendChild(div);
+  while (log.children.length > 30) log.firstChild.remove();
+}
+function relockPointer() {
+  try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* ignore */ }
+}
+function openChat() {
+  if (!joined) return;
+  const inp = $('chat-input');
+  inp.style.display = 'block';
+  document.exitPointerLock?.();
+  inp.focus();
+}
+function closeChat(sendIt) {
+  const inp = $('chat-input');
+  if (sendIt) { const t = inp.value.trim(); if (t) send({ type: 'chat', text: t }); }
+  inp.value = '';
+  inp.style.display = 'none';
+  inp.blur();
+  relockPointer();
+}
+$('chat-input').addEventListener('keydown', e => {
+  if (e.code === 'Enter') { e.preventDefault(); closeChat(true); }
+  else if (e.code === 'Escape') { e.preventDefault(); closeChat(false); }
+});
+
+function onEvent(msg) {
+  if (msg.event === 'chat') { addChat(msg.name, msg.text, msg.admin); }
+  else if (msg.event === 'shoot') {
+    // Someone else fired: draw their tracer (sound is optional - skip, noisy).
+    // Launcher shots get a simulated projectile instead - no tracer.
+    if (['launcher', 'ballistic', 'crossbow', 'tomahawk'].includes(msg.weapon)) return;
+    if (Array.isArray(msg.fromPos) && Array.isArray(msg.dir)) {
+      const from = new THREE.Vector3(...msg.fromPos);
+      const dir = new THREE.Vector3(...msg.dir);
+      drawTracer(from, from.clone().addScaledVector(dir, 60));
+    }
+  } else if (msg.event === 'explode') {
+    // Remote explosion (the owner already did their local effect; the
+    // server excludes the owner, and we dedupe by projId just in case).
+    if (msg.projId != null && explodedIds.has(msg.projId)) return;
+    if (msg.projId != null) explodedIds.add(msg.projId);
+    const i = projectiles.findIndex(pr => pr.id === msg.projId);
+    if (i >= 0) removeProjectile(projectiles[i]);
+    if (Array.isArray(msg.pos)) spawnExplosionFx(new THREE.Vector3(...msg.pos));
+    if (msg.owner === myId) flashDamage();
+  } else if (msg.event === 'hit') {
+    if (msg.victim === myId) {               // I got hit!
+      flashDamage(); soundHurt(); myHp = msg.hp; updateHealthHud();
+    }
+    if (msg.killer === myId) { showHitmarker(); soundHit(); }
+  } else if (msg.event === 'death') {
+    const icons = { pistol: '🔫', shotgun: '💥', sniper: '🎯', launcher: '🚀', thrown: '💣', melee: '🥊' };
+    addKillfeed(msg.killerName, msg.victimName, icons[msg.weapon] || '🔫');
+    if (msg.victim === myId) onDeath(msg.killerName);
+    else if (msg.killer === myId) { showHitmarker(true); soundKill(); }
+  } else if (msg.event === 'respawn' && msg.id === myId) {
+    myAlive = true; myHp = 100; updateHealthHud();
+    $('death-overlay').style.display = 'none';
+  } else if (msg.event === 'heal') {
+    if (msg.id === myId) {
+      myHp = msg.hp; updateHealthHud();
+      healFlashUntil = performance.now() + 1200;
+      $('reload-tip').textContent = `+${msg.amount || 50} healed`;
+    }
+  } else if (msg.event === 'roundEnd') {
+    roundState = 'roundEnd'; winnerId = msg.winnerId; winnerName = msg.winnerName || '';
+    if (msg.nuke) spawnNukeFx();
+    $('round-banner-text').textContent = msg.nuke ? `☢️ NUKE! ${winnerName || '?'} WINS!` : `🏆 ${winnerName || '?'} WINS!` + (msg.streak ? ` streak x${msg.streak}` : '');
+    $('round-banner').style.display = 'flex';
+  } else if (msg.event === 'roundStart') {
+    roundState = 'playing';
+    $('round-banner').style.display = 'none';
+    isSpectating = false; spectateTargetId = null;
+    healsState.forEach(h => { h.collected = false; if (h.mesh) h.mesh.visible = true; });
+  }
+}
+
+function onDeath(killerName) {
+  if (!myAlive && deathTimer) return;        // already handling this death
+  myAlive = false;
+  if (deathTimer) clearTimeout(deathTimer);
+  $('death-overlay').style.display = 'flex';
+  if (currentMode === 'sticks') {
+    // Sticks & Stones: instant respawn (no spectating, no timer).
+    $('death-sub').textContent = killerName ? `Shot by ${killerName} — respawning…` : 'Respawning…';
+    send({ type: 'respawn' });
+  } else if (currentMode === 'gungame') {
+    // Gun Game: normal respawn flow (server demotes you one gun).
+    $('death-sub').textContent = killerName ? `Shot by ${killerName} - respawning in 3… 2… 1…` : 'Respawning…';
+    deathTimer = setTimeout(() => {            // server resets HP/position
+      deathTimer = null;
+      send({ type: 'respawn' });
+    }, 3000);
+  } else {
+    // Normal / Sticks & Stones: elimination — spectate until someone wins.
+    isSpectating = true; spectateTargetId = null;
+    $('death-sub').textContent = killerName ? `Eliminated by ${killerName} — spectating…` : 'Eliminated — spectating…';
+  }
+}
+
+// Send my position ~20 times a second (server relays it at the same rate).
+setInterval(() => {
+  if (joined && ws) send({
+    type: 'state',
+    pos: [playerPos.x, playerPos.y, playerPos.z],
+    yaw, pitch,
+    crouch: isCrouching,
+    sliding: slideTime > 0,
+  });
+}, 50);
+
+/* ================================================================
+   HUD helpers
+   ================================================================ */
+function updateHealthHud() {
+  const hp = clamp(Math.round(myHp), 0, 100);
+  $('health-bar').style.width = hp + '%';
+  $('health-bar').style.background = hp > 50 ? '#3ddc5a' : hp > 25 ? '#ffb02e' : '#ff4d4d';
+  $('health-text').textContent = `❤️ ${hp}`;
+}
+function weaponUnlockInfo(w) {
+  if (currentMode !== 'normal') return { unlocked: true, label: '' };
+  if (w === 'assault') return { unlocked: myStreak >= 1, label: '1 streak' };
+  if (w === 'lmg') return { unlocked: myStreak >= 3, label: '3 streak' };
+  if (w === 'launcher') return { unlocked: myStreak >= 5, label: '5 streak' };
+  return { unlocked: true, label: '' };
+}
+function updateWeaponHud() {
+  // Slots bottom-right for the mode loadout (Gun Game: one slot + progress).
+  if (currentMode === 'gungame') {
+    $('weapon-slots').innerHTML = `<div class="wslot selected"><div class="wkey">GUN ${myGunIndex + 1}/9</div><div class="wname">${WEAPONS[currentWeapon].name}</div><div class="wammo">${reloading ? '…' : ammoState[currentWeapon]}</div></div>`;
+    $('melee-hint').textContent = 'Gun Game — kill to upgrade (grenades refill), melee kill demotes victim, death keeps your gun';
+    $('grenade-hud').textContent = `💣 ×${myGrenades}`;
+    return;
+  }
+  $('weapon-slots').innerHTML = getLoadoutForMode(currentMode).map((w, i) => {
+    const a = ammoState[w];
+    const sel = w === currentWeapon;
+    const info = weaponUnlockInfo(w), locked = !info.unlocked;
+    return `<div class="wslot ${sel ? 'selected' : ''} ${a === 0 ? 'empty' : ''}"${locked ? ' style="opacity:.55"' : ''}>
+      <div class="wkey">[${i + 1}]</div><div class="wname">${locked ? '🔒 ' : ''}${WEAPONS[w].name}${locked ? ` (${info.label})` : ''}</div>
+      <div class="wammo">${locked ? '🔒' : (sel && reloading ? '…' : a)}</div></div>`;
+  }).join('');
+  $('grenade-hud').textContent = `💣 ×${myGrenades}`;
+  $('melee-hint').textContent = myGrenades > 0 ? 'Q grenade • E melee • Shift ADS' : 'No grenades left • E melee • Shift ADS';
+}
+function updateAmmoHud() {
+  const a = ammoState[currentWeapon], w = WEAPONS[currentWeapon];
+  $('ammo').textContent = reloading ? '—' : a;
+  $('ammo').className = a <= Math.ceil(w.mag / 3) && !reloading ? 'low' : '';
+  $('ammo').id = 'ammo';
+  $('reload-tip').textContent = reloading ? `Reloading ${w.name}…` : (a === 0 ? `Press R to reload ${w.name}` : '');
+  updateWeaponHud();
+}
+function showHitmarker(kill = false) {
+  const h = $('hitmarker');
+  h.style.color = kill ? '#ff4d4d' : '#ffd479';
+  h.style.opacity = 1;
+  clearTimeout(h._t);
+  h._t = setTimeout(() => h.style.opacity = 0, kill ? 220 : 140);
+}
+function flashDamage() {
+  const f = $('damage-flash');
+  f.style.transition = 'none'; f.style.opacity = 1;
+  requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
+}
+function addKillfeed(killer, victim, icon = '🔫') {
+  const feed = $('killfeed');
+  const div = document.createElement('div');
+  div.innerHTML = `${icon} <b>${escapeHtml(killer)}</b> ➜ ${escapeHtml(victim)}${killer === victim ? ' (oops!)' : ''}`;
+  feed.prepend(div);
+  while (feed.children.length > 5) feed.lastChild.remove();
+  setTimeout(() => { div.style.opacity = 0.35; }, 4500);
+  setTimeout(() => div.remove(), 8000);
+}
+function escapeHtml(s) {
+  return String(s ?? '?').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function renderScoreboards(list) {
+  const sorted = [...list].sort((a, b) => (b.wins || 0) - (a.wins || 0) || b.kills - a.kills || a.deaths - b.deaths);
+  const extra = p => currentMode === 'gungame' ? ` · G${(p.gunIndex || 0) + 1}` : currentMode === 'sticks' ? ` · ⭐${p.score || 0}` : '';
+  $('scoreboard-mini').innerHTML = sorted.map(p =>
+    `<div class="${p.id === myId ? 'me' : ''} ${p.alive ? '' : 'dead'}"><span>${p.admin ? '👑 ' : ''}${escapeHtml(p.name)}</span><span>K${p.kills} W${p.wins || 0} 🔥${p.streak || 0} Lv${p.level || 1}❤️${p.hp}${extra(p)}</span></div>`
+  ).join('') || '<div>No players yet</div>';
+  $('scoreboard-body').innerHTML = sorted.map(p =>
+    `<tr class="${p.id === myId ? 'me' : ''}"><td>${p.admin ? '👑 ' : ''}${escapeHtml(p.name)}${p.id === myId ? ' (you)' : ''}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.wins || 0}</td><td>${p.streak || 0}</td><td>${p.level || 1}</td><td>${p.alive ? p.hp : '💀'}</td></tr>`
+  ).join('');
+}
+
+/* ================================================================
+   SHOOTING - raycast from screen centre, reload, fire rate
+   ================================================================ */
+const raycaster = new THREE.Raycaster();
+const hitMeshes = () => [...remotes.values()].filter(r => r.group.visible).flatMap(r => [r.hitbox, r.headHitbox].filter(Boolean));
+
+// One raycast "bullet": returns {point, distance, playerId|null}.
+function castBullet(origin, dir) {
+  raycaster.set(origin, dir);
+  raycaster.far = 10000;
+  const enemy = raycaster.intersectObjects(hitMeshes(), false)[0];
+  const world = raycaster.intersectObjects(obstacleMeshes, false)[0];
+  if (enemy && (!world || enemy.distance < world.distance))
+    return { point: enemy.point, distance: enemy.distance, playerId: enemy.object.userData.playerId, headshot: !!enemy.object.userData.head };
+  if (world) return { point: world.point, distance: world.distance, playerId: null };
+  return { point: origin.clone().addScaledVector(dir, 1000), distance: 1000, playerId: null };
+}
+
+// Spread: tilt the aim direction by a random small angle (none for the
+// launcher, tiny when ADS-sniping, wide for a hip-fired shotgun).
+function spreadDir(dir, spread) {
+  if (spread <= 0) return dir.clone();
+  const right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
+  const up2 = new THREE.Vector3().crossVectors(right, dir).normalize();
+  const a = Math.random() * Math.PI * 2, r = Math.random() * spread;
+  return dir.clone()
+    .addScaledVector(right, Math.cos(a) * r)
+    .addScaledVector(up2, Math.sin(a) * r)
+    .normalize();
+}
+
+function tryShoot() {
+  const now = performance.now();
+  if (!joined || !myAlive || reloading) return;
+  const W = WEAPONS[currentWeapon];
+  let interval = W.interval;
+  if (currentMode === 'sticks') {
+    if (currentWeapon === 'ballistic') interval = 500;
+    else if (currentWeapon === 'crossbow') interval = 1000;
+  }
+  if (now - lastShot < interval) return;             // per-weapon fire rate
+  if (ammoState[currentWeapon] <= 0) { startReload(); return; }
+  lastShot = now;
+  ammoState[currentWeapon]--;
+  updateAmmoHud();
+  ensureAudio(); soundShoot(currentWeapon); showFlash();
+
+  const origin = camera.position.clone();
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const muzzleWorld = new THREE.Vector3();
+  muzzle.getWorldPosition(muzzleWorld);
+  const spread = isADS() ? W.adsSpread : W.hipSpread;
+
+  const PROJ_SPEEDS = { launcher: 36, ballistic: 171, crossbow: 128, tomahawk: 32 };
+  if (PROJ_SPEEDS[currentWeapon]) {
+    // Lob a shell/bolt/knife/tomahawk from the muzzle; we simulate it locally
+    // and it detonates on impact (see PROJECTILES section).
+    const start = muzzleWorld.clone().addScaledVector(dir, 0.3);
+    const vel = dir.clone().multiplyScalar(PROJ_SPEEDS[currentWeapon]);
+    const id = `${myId}-p${++projCounter}`;
+    spawnProjectile(currentWeapon, id, start, vel, myId, true);
+    send({ type: 'shoot', weapon: currentWeapon, fromPos: origin.toArray(), dir: dir.toArray() });
+    send({ type: 'projectile', kind: currentWeapon, id, pos: start.toArray(), vel: vel.toArray(), owner: myId });
+  } else if (currentWeapon === 'shotgun') {
+    // 8 pellets, each its own raycast; group distances per victim and let
+    // the server apply per-pellet falloff damage.
+    const pelletsByTarget = new Map();
+    for (let i = 0; i < 8; i++) {
+      const d = spreadDir(dir, spread);
+      const hit = castBullet(origin, d);
+      drawTracer(muzzleWorld, hit.point);
+      if (hit.playerId !== null && hit.playerId !== myId) {
+        if (!pelletsByTarget.has(hit.playerId)) pelletsByTarget.set(hit.playerId, { ds: [], hs: [] });
+        const e = pelletsByTarget.get(hit.playerId);
+        e.ds.push(Math.round(hit.distance * 10) / 10);
+        e.hs.push(!!hit.headshot);
+      }
+    }
+    send({ type: 'shoot', weapon: 'shotgun', fromPos: origin.toArray(), dir: dir.toArray() });
+    for (const [targetId, e] of pelletsByTarget)
+      send({ type: 'hit', targetId, weapon: 'shotgun', pellets: e.ds, pelletHeads: e.hs });
+  } else {
+    // Pistol / sniper: one accurate-ish ray.
+    const d = spreadDir(dir, spread);
+    const hit = castBullet(origin, d);
+    drawTracer(muzzleWorld, hit.point);
+    send({ type: 'shoot', weapon: currentWeapon, fromPos: origin.toArray(), dir: d.toArray() });
+    if (hit.playerId !== null && hit.playerId !== myId)
+      send({ type: 'hit', targetId: hit.playerId, weapon: currentWeapon,
+             distance: Math.round(hit.distance * 10) / 10, ...(hit.headshot ? { headshot: true } : {}) });
+  }
+  if (ammoState[currentWeapon] === 0) {
+    const w = currentWeapon;
+    setTimeout(() => { if (currentWeapon === w) startReload(); }, 250);  // auto-reload prompt
+  }
+}
+
+function startReload() {
+  if (currentMode === 'sticks') return;  // sticks weapons never reload (per-life pools)
+  const W = WEAPONS[currentWeapon];
+  if (reloading || !joined || !myAlive || ammoState[currentWeapon] >= W.mag) return;
+  reloading = true; updateAmmoHud(); soundReload();
+  const weapon = currentWeapon;
+  reloadTimer = setTimeout(() => {
+    reloading = false; reloadTimer = null;
+    ammoState[weapon] = WEAPONS[weapon].mag;          // infinite reserve ammo
+    updateAmmoHud();
+  }, W.reload);
+}
+
+function switchWeapon(weapon) {
+  if (!WEAPONS[weapon] || weapon === currentWeapon) return;
+  if (currentMode === 'gungame' && weapon !== GUNGAME_LADDER[myGunIndex]) return;  // ladder forces your gun
+  if (currentMode === 'sticks' && !STICKS_LOADOUT.includes(weapon)) return;
+  if (currentMode === 'normal' && !NORMAL_LOADOUT.includes(weapon)) return;
+  if (!weaponUnlockInfo(weapon).unlocked) return;
+  // Switching cancels any reload; the partially-used mag stays partial.
+  if (reloadTimer) { clearTimeout(reloadTimer); reloadTimer = null; }
+  reloading = false;
+  currentWeapon = weapon;
+  showGunModel(weapon);
+  send({ type: 'weapon', weapon });
+  beep(700, 0.05, 'square', 0.10);
+  updateAmmoHud();
+}
+function cycleWeapon(step) {
+  if (currentMode === 'gungame') return;   // gun is forced by the ladder
+  const loadout = getLoadoutForMode(currentMode);
+  const cur = loadout.indexOf(currentWeapon);
+  for (let k = 1; k <= loadout.length; k++) {
+    const cand = loadout[(cur + step * k + loadout.length) % loadout.length];
+    if (weaponUnlockInfo(cand).unlocked) { switchWeapon(cand); return; }  // skip locked guns
+  }
+}
+
+function tryMelee() {
+  const now = performance.now();
+  if (!joined || !myAlive || now - lastMeleeAt < 500) return;  // 500ms melee cooldown = 2 hits/sec
+  lastMeleeAt = now;
+  meleeAnimUntil = now + 280;                          // gun thrusts forward in animate()
+  ensureAudio(); soundSwing();
+  // Local sanity check (server re-checks properly): nearest enemy within
+  // 2.4m and roughly where we're looking (facing dot > 0.5).
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  let best = null, bestDist = 2.4;
+  for (const r of remotes.values()) {
+    if (!r.group.visible) continue;
+    const to = r.group.position.clone().add(new THREE.Vector3(0, 1, 0)).sub(camera.position);
+    const d = to.length();
+    if (d < bestDist && to.normalize().dot(dir) > 0.5) { best = r; bestDist = d; }
+  }
+  if (best) {
+    // Wall check: raycast from the camera toward the target's centre;
+    // if a wall is hit clearly before the target, swinging is pointless.
+    const centre = best.group.position.clone().add(new THREE.Vector3(0, 1, 0));
+    const toCentre = centre.clone().sub(camera.position);
+    const distToCentre = toCentre.length();
+    raycaster.set(camera.position, toCentre.normalize());
+    raycaster.far = distToCentre;
+    const wallHit = raycaster.intersectObjects(obstacleMeshes, false)[0];
+    if (wallHit && wallHit.distance < distToCentre - 0.3) return;   // wall in the way
+    const id = best.hitbox.userData.playerId;
+    send({ type: 'melee', targetId: id });             // server: dist<=2.8m, LOS re-checked (gungame: one-tap kill)
+  }
+}
+
+function throwGrenade() {
+  if (!joined || !myAlive || myGrenades <= 0) return;  // grenades refill on each kill in Gun Game
+  ensureAudio(); soundThrow();
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const start = camera.position.clone().addScaledVector(dir, 0.6);
+  start.y = Math.max(start.y, playerPos.y + 0.5);
+  const vel = dir.clone().multiplyScalar(16).add(new THREE.Vector3(0, 4, 0));
+  const id = `${myId}-p${++projCounter}`;
+  myGrenades--;                                        // optimistic; server snapshot corrects us
+  spawnProjectile('thrown', id, start, vel, myId, true);
+  send({ type: 'projectile', kind: 'thrown', id, pos: start.toArray(), vel: vel.toArray(), owner: myId });
+  updateWeaponHud();
+}
+
+/* ================================================================
+   MOUSE LOOK - pointer lock, with drag-look fallback
+   ================================================================ */
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === canvas;
+  $('resume-hint').style.display = (joined && !pointerLocked && $('menu').style.display === 'none') ? 'block' : 'none';
+  if (!pointerLocked) { triggerHeld = false; for (const k in keys) keys[k] = false; }
+});
+document.addEventListener('mousemove', e => {
+  // ADS zooms the FOV in, so mouse sensitivity scales down with the zoom
+  // (a long sniper scope needs tiny, precise movements).
+  const sensScale = camera.fov / 75;
+  if (pointerLocked) {
+    yaw -= e.movementX * 0.0025 * sensScale;   // move right = turn right
+    pitch -= e.movementY * 0.0025 * sensScale;
+  } else if (dragging) {                       // fallback: hold + drag
+    yaw -= (e.clientX - lastMouse.x) * 0.005 * sensScale;
+    pitch -= (e.clientY - lastMouse.y) * 0.005 * sensScale;
+    lastMouse = { x: e.clientX, y: e.clientY };
+  }
+  pitch = clamp(pitch, -1.45, 1.45);           // don't flip upside down
+});
+window.addEventListener('wheel', e => {        // mouse wheel cycles weapons 1-4
+  if (!joined) return;
+  cycleWeapon(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
+canvas.addEventListener('mousedown', e => {
+  ensureAudio();
+  if (!joined) return;
+  if (!pointerLocked && document.pointerLockElement !== canvas) {
+    canvas.requestPointerLock?.();             // grab the mouse (normal path)
+    dragging = true;                           // ...but drag-look works too
+    lastMouse = { x: e.clientX, y: e.clientY };
+    return;
+  }
+  if (e.button === 0) { triggerHeld = true; tryShoot(); }
+});
+window.addEventListener('mouseup', () => { triggerHeld = false; dragging = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ================================================================
+   KEYBOARD
+   ================================================================ */
+function tryMantle() {
+  // Mid-air Space near a ledge: mantle onto tops within reach (jump apex ~1.45m + 2.2m window covers the Depot house).
+  const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const dir = new THREE.Vector3();
+  if (keys.KeyW) dir.add(fwd);
+  if (keys.KeyS) dir.sub(fwd);
+  if (keys.KeyD) dir.add(right);
+  if (keys.KeyA) dir.sub(right);
+  if (dir.lengthSq() === 0) dir.copy(fwd); else dir.normalize();
+  const feetY = playerPos.y;
+  const probe = playerPos.clone().addScaledVector(dir, 0.55);
+  let face = false;
+  for (const c of colliders) {
+    if (probe.x > c.minX - 0.35 && probe.x < c.maxX + 0.35 && probe.z > c.minZ - 0.35 && probe.z < c.maxZ + 0.35 &&
+        c.maxY > feetY - 0.5 && c.maxY <= feetY + 2.2) { face = true; break; }
+  }
+  if (!face) return false;
+  const cand = playerPos.clone().addScaledVector(dir, 0.95);
+  let top = null;
+  for (const c of colliders) {
+    if (cand.x > c.minX - 0.35 && cand.x < c.maxX + 0.35 && cand.z > c.minZ - 0.35 && cand.z < c.maxZ + 0.35 &&
+        c.maxY > feetY - 0.5 && c.maxY <= feetY + 2.2) top = Math.max(top ?? -Infinity, c.maxY);
+  }
+  if (top === null || collidesAt(cand.x, top, cand.z)) return false;
+  playerPos.set(cand.x, top, cand.z);
+  vy = 0; onGround = true;
+  return true;
+}
+
+window.addEventListener('keydown', e => {
+  if (document.activeElement === $('chat-input')) return;  // typing in chat: no game keys
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && isSprinting() && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) tryStartSlide();  // Shift while sprinting = slide (2s cooldown)
+  keys[e.code] = true;
+  if ((e.code === 'Enter' || e.code === 'KeyT') && joined && document.activeElement !== $('name-input')) { e.preventDefault(); openChat(); return; }
+  if (e.code === 'KeyX' && joined && myAlive) { send({ type: 'nuke' }); return; }
+  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'KeyW' && !e.repeat) {
+    const t = performance.now();
+    if (t - lastWTapAt < 300) sprintUntil = t + 5000;   // double-tap W: 5s sprint (until W released)
+    lastWTapAt = t;
+  }  // stop the page scrolling
+  if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyQ') throwGrenade();
+  if (e.code === 'KeyE') tryMelee();
+  if (e.code.startsWith('Digit')) {
+    const loadout = getLoadoutForMode(currentMode);
+    const n = parseInt(e.code.slice(5), 10);
+    if (loadout[n - 1]) switchWeapon(loadout[n - 1]);
+  }
+  if (e.code === 'Tab') { e.preventDefault(); $('scoreboard-big').style.display = 'block'; }
+  if (e.code === 'Space' && myAlive) { if (onGround) { vy = 8; onGround = false; } else tryMantle(); }  // jump first, Space again mid-air mantles
+});
+window.addEventListener('keyup', e => {
+  if (document.activeElement === $('chat-input')) return;
+  keys[e.code] = false;
+  if (e.code === 'Tab') $('scoreboard-big').style.display = 'none';
+});
+
+document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('selected'));
+  b.classList.add('selected');
+  currentMode = b.dataset.mode;
+}));
+document.querySelectorAll('.map-btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('selected'));
+  b.classList.add('selected');
+  currentMap = b.dataset.map;
+  buildMap(currentMap);
+}));
+document.querySelectorAll('[data-setmode]').forEach(b => b.addEventListener('click', () => send({ type: 'setMode', mode: b.dataset.setmode })));
+document.querySelectorAll('[data-setmap]').forEach(b => b.addEventListener('click', () => send({ type: 'setMap', map: b.dataset.setmap })));
+
+const MODE_LABELS = { normal: 'Normal (FFA)', gungame: 'Gun Game', sticks: 'Sticks & Stones' };
+const MAP_LABELS = { depot: 'Depot', canyon: 'Canyon', town: 'Town' };
+async function pollRoomStatus() {
+  try {
+    const r = await fetch('status.json', { cache: 'no-store' });
+    if (!r.ok) return;
+    const st = await r.json();
+    const names = (st.players || []).map(p => p.name).join(', ');
+    $('pin-input').style.display = st.pinEnabled ? 'block' : 'none';
+    $('room-status').innerHTML = (st.playerCount > 0
+      ? `🎮 Now playing: <b>${MODE_LABELS[st.mode] || st.mode}</b> on <b>${MAP_LABELS[st.map] || st.map}</b><br>${st.playerCount} online${names ? ` — ${escapeHtml(names)}` : ''} • Alive: ${st.aliveCount}`
+      : `🎮 Room: <b>${MODE_LABELS[st.mode] || st.mode}</b> on <b>${MAP_LABELS[st.map] || st.map}</b> — nobody playing yet`)
+      + `<br>Your pick: <b>${MODE_LABELS[currentMode] || currentMode}</b> / <b>${MAP_LABELS[currentMap] || currentMap}</b>${st.whitelistEnabled ? '<br>🔒 Whitelist ON — only listed players can join' : ''}`;
+  } catch (e) { /* server not reachable yet */ }
+}
+pollRoomStatus();
+setInterval(pollRoomStatus, 2000);
+
+/* ================================================================
+   PLAY BUTTON
+   ================================================================ */
+$('play-btn').addEventListener('click', () => {
+  ensureAudio();
+  const name = $('name-input').value.trim().slice(0, 20) || 'Player';
+  $('play-btn').disabled = true;
+  canvas.requestPointerLock?.();   // Play click = user gesture, lock now
+  connect(name);
+});
+$('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('play-btn').click(); });
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ================================================================
+   MAIN LOOP - movement, gravity, remote-player interpolation
+   ================================================================ */
+const clock = new THREE.Clock();
+
+// Pre-game: slowly orbit the arena behind the menu for a live backdrop.
+let menuAngle = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);   // cap dt at 50ms: tab-switch spikes can't tunnel us through walls
+  const now = performance.now();
+
+  if (!joined) {
+    menuAngle += dt * 0.08;
+    camera.position.set(Math.sin(menuAngle) * 36, 12, Math.cos(menuAngle) * 36);
+    camera.lookAt(0, 1, 0);
+    gun.visible = false;
+  } else {
+    gun.visible = true;
+
+    // --- movement direction from yaw + WASD ---
+    // Shift is now ADS (aim down sights), NOT sprint: aiming slows you
+    // down (x0.45, sniper x0.30) in exchange for zoom + tighter spread.
+    const ads = isADS();
+    const W = WEAPONS[currentWeapon];
+    const crouchKey = !!keys.KeyC;
+    if (crouchKey && !_prevCrouchKey && isSprinting() && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) tryStartSlide();
+    _prevCrouchKey = crouchKey;
+    isCrouching = crouchKey || slideTime > 0;
+    let speed = isSprinting() ? 9.2 : 6;
+    if (isCrouching && slideTime <= 0) speed *= 0.5;
+    speed *= (ads ? W.adsSpeed : 1) * (W.moveMult || 1);
+    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const move = new THREE.Vector3();
+    if (keys.KeyW) move.add(fwd);
+    if (keys.KeyS) move.sub(fwd);
+    if (keys.KeyD) move.add(right);
+    if (keys.KeyA) move.sub(right);
+    if (move.lengthSq() > 0) {
+      const dirv = move.clone().normalize();
+      move.normalize().multiplyScalar(speed * dt);
+      if (slideTime > 0) slideDir.copy(dirv);
+    }
+    if (slideTime > 0) {
+      slideTime = Math.max(0, slideTime - dt);
+      const sf = slideTime / SLIDE_MAX_TIME;
+      const ss = SLIDE_END_SPEED + (SLIDE_INITIAL_SPEED - SLIDE_END_SPEED) * sf;
+      move.addScaledVector(slideDir, ss * dt);
+    }
+
+    // Move one axis at a time so we slide along walls instead of sticking.
+    // collidesAt() already allows stepping onto solids within 0.55m.
+    if (myAlive) {
+      if (!collidesAt(playerPos.x + move.x, playerPos.y, playerPos.z)) playerPos.x += move.x;
+      if (!collidesAt(playerPos.x, playerPos.y, playerPos.z + move.z)) playerPos.z += move.z;
+    }
+
+    // --- gravity / jumping / landing (generalized support height) ---
+    const prevY = playerPos.y;
+    vy = Math.max(vy - 22 * dt, -35);
+    playerPos.y += vy * dt;
+    if (vy > 0) {                                     // bonk head on a solid above
+      for (const c of colliders) {
+        if (playerPos.x + 0.35 > c.minX && playerPos.x - 0.35 < c.maxX &&
+            playerPos.z + 0.35 > c.minZ && playerPos.z - 0.35 < c.maxZ &&
+            c.minY >= prevY + 1.8 - 0.01 && c.minY < playerPos.y + 1.8) {
+          playerPos.y = c.minY - 1.8; vy = 0; break;
+        }
+      }
+    }
+    // Land on (or step up onto) the highest solid within step tolerance.
+    // This is what makes stairs walkable and 1m crates landable.
+    const support = supportHeight(playerPos.x, playerPos.z, playerPos.y + STEP_TOLERANCE);
+    if (vy <= 0 && playerPos.y <= support) {
+      playerPos.y = support; vy = 0;
+    }
+    onGround = vy <= 0 && Math.abs(playerPos.y - support) < 0.02;
+
+    // --- player-vs-player: don't walk through each other -------------
+    // Each player is a 0.4m-radius cylinder, so centres must stay 0.8m
+    // apart horizontally. If another player is closer, push OURSELVES
+    // out along the line between us to exactly 0.8m - unless that spot
+    // is inside a wall, in which case try sliding sideways (the push
+    // direction rotated 90 degrees), then sideways the other way, then
+    // just cancelling the X or Z part of the push. Never push into walls.
+    if (myAlive) {
+      for (const r of remotes.values()) {
+        if (!r.group.visible) continue;              // dead/remote hidden
+        if (Math.abs(r.group.position.y - playerPos.y) > 1.8) continue;  // different floor
+        let dx = playerPos.x - r.group.position.x;
+        let dz = playerPos.z - r.group.position.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= 0.8 * 0.8) continue;               // far enough apart
+        let d = Math.sqrt(d2);
+        if (d < 1e-4) { dx = 1; dz = 0; d = 1; }     // exactly overlapping: push +x
+        const ux = dx / d, uz = dz / d;
+        const pushX = r.group.position.x + ux * 0.8 - playerPos.x;
+        const pushZ = r.group.position.z + uz * 0.8 - playerPos.z;
+        const candidates = [
+          [playerPos.x + pushX, playerPos.z + pushZ],          // straight out
+          [playerPos.x - uz * Math.hypot(pushX, pushZ), playerPos.z + ux * Math.hypot(pushX, pushZ)], // slide one way
+          [playerPos.x + uz * Math.hypot(pushX, pushZ), playerPos.z - ux * Math.hypot(pushX, pushZ)], // slide other way
+          [playerPos.x + pushX, playerPos.z],                  // X part only
+          [playerPos.x, playerPos.z + pushZ],                  // Z part only
+        ];
+        for (const [tx, tz] of candidates) {
+          if (!collidesAt(tx, playerPos.y, tz)) { playerPos.x = tx; playerPos.z = tz; break; }
+        }
+      }
+    }
+
+    // --- camera follows feet + eye height, aiming with yaw/pitch ---
+    const eyeH = (isCrouching ? crouchEyeHeight : EYE_HEIGHT) - (slideTime > 0 ? 0.25 * (slideTime / SLIDE_MAX_TIME) : 0);
+    if (isSpectating && !myAlive) {
+      let tgt = remotes.get(spectateTargetId);
+      if (!tgt || !tgt.group.visible) {
+        const first = [...remotes.values()].find(r => r.group.visible);
+        if (first) { spectateTargetId = first.hitbox.userData.playerId; tgt = first; }
+      }
+      if (tgt) camera.position.set(tgt.group.position.x, tgt.group.position.y + 1.7, tgt.group.position.z);
+      else camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT, playerPos.z);
+    } else {
+      camera.position.set(playerPos.x, playerPos.y + eyeH, playerPos.z);
+    }
+    camera.rotation.set(pitch, yaw, 0);
+
+    // --- ADS: FOV zoom, gun to centre, sniper scope overlay ---
+    const targetFov = ads ? W.adsFov : 75;
+    if (Math.abs(camera.fov - targetFov) > 0.01) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 14);
+      camera.updateProjectionMatrix();
+    }
+    const scoped = ads && currentWeapon === 'sniper';
+    $('scope').style.display = scoped ? 'block' : 'none';
+    $('crosshair').style.display = scoped ? 'none' : 'block';
+    gun.visible = !scoped && myAlive && !isSpectating;                            // scope view replaces the model
+
+    // --- gun recoil / reload dip / melee swing / hold-to-fire ---
+    gunKick *= Math.pow(0.0001, dt);                  // fast decay
+    const hipPos = new THREE.Vector3(0.32, -0.30, -0.55);
+    const adsPos = new THREE.Vector3(0, -0.185, -0.45);
+    gun.position.lerp(ads ? adsPos : hipPos, 1 - Math.exp(-14 * dt));
+    gun.position.z += gunKick * 0.08;
+    gun.position.y -= reloading ? 0.10 : 0;
+    gun.rotation.x = gunKick * 0.18 + (reloading ? 0.7 : 0);
+    if (now < meleeAnimUntil) {                       // E key swing: thrust forward
+      const t = 1 - (meleeAnimUntil - now) / 280;
+      const thrust = Math.sin(Math.PI * clamp(t, 0, 1));
+      gun.position.z -= thrust * 0.28;
+      gun.rotation.x -= thrust * 0.45;
+    }
+    // Pistol + automatic weapons (SMG/assault/LMG) fire while held.
+    if (triggerHeld && pointerLocked && (currentWeapon === 'pistol' || W.auto)) tryShoot();
+  }
+
+  // --- interpolate remote players smoothly toward their snapshots ---
+  const t = 1 - Math.exp(-12 * dt);
+  for (const r of remotes.values()) {
+    // Teleport/respawn snap: if the new snapshot is far from where the
+    // model currently is, jump straight there instead of lerping through
+    // walls/corner-cutting across the map. Close moves stay smooth.
+    if (r.group.position.distanceTo(r.targetPos) > 4) r.group.position.copy(r.targetPos);
+    else r.group.position.lerp(r.targetPos, t);
+    r.group.rotation.y = lerpAngle(r.group.rotation.y, r.targetYaw, t);
+    { // crouch/slide pose: squash + lean (hitboxes are children, so they shrink too)
+      const pT = r.poseTarget || 'stand';
+      const tScale = pT === 'slide' ? 0.5 : pT === 'crouch' ? 0.65 : 1;
+      const tRotX = pT === 'slide' ? 0.55 : 0;
+      const k = 1 - Math.exp(-14 * dt);
+      r.scaleY = (r.scaleY ?? 1) + (tScale - (r.scaleY ?? 1)) * k;
+      r.poseX = (r.poseX ?? 0) + (tRotX - (r.poseX ?? 0)) * k;
+      r.group.scale.y = r.scaleY;
+      r.group.rotation.x = r.poseX;
+    }
+  }
+
+  // --- fade out finished tracers / muzzle flash ---
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    const tr = tracers[i];
+    tr.line.material.opacity = clamp((tr.until - now) / 75, 0, 1) * 0.95;
+    if (now > tr.until) { scene.remove(tr.line); tr.line.geometry.dispose(); tr.line.material.dispose(); tracers.splice(i, 1); }
+  }
+  if (now > flashUntil) { flashSprite.visible = false; flashLight.intensity = 0; }
+
+  // --- simulate grenade-launcher shells + thrown grenades ---
+  if (joined) updateProjectiles(dt);
+
+  // --- nuke animation: fireball + rising mushroom cloud ---
+  for (let i = nukeFx.length - 1; i >= 0; i--) {
+    const fx = nukeFx[i];
+    const t = (now - fx.start) / 3200;
+    if (t >= 1) {
+      for (const m of [fx.flash, fx.stem, fx.cap]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+      nukeFx.splice(i, 1);
+      continue;
+    }
+    fx.flash.scale.setScalar(1 + t * 70);
+    fx.flash.material.opacity = 0.95 * (1 - t);
+    fx.stem.scale.y = 1 + t * 2;
+    fx.stem.position.y = 8 + t * 10;
+    fx.stem.material.opacity = 0.85 * (1 - t);
+    fx.cap.scale.setScalar(1 + t * 3);
+    fx.cap.position.y = 17 + t * 14;
+    fx.cap.material.opacity = 0.9 * (1 - t);
+  }
+
+  // --- heal pickups: walk onto a medkit to ask the server for +50 ---
+  if (joined && myAlive) {
+    for (let i = 0; i < healsState.length; i++) {
+      const h = healsState[i];
+      if (h.collected) continue;
+      if (h.mesh) { h.mesh.rotation.y += dt * 1.5; h.mesh.position.y = h.pos.y + Math.sin(now * 0.003 + i) * 0.08; }
+      const dx = playerPos.x - h.pos.x, dz = playerPos.z - h.pos.z;
+      if (dx * dx + dz * dz < 4 && myHp < 100 && now - lastHealRequest > HEAL_REQUEST_COOLDOWN) {
+        lastHealRequest = now;
+        h.collected = true; if (h.mesh) h.mesh.visible = false;
+        send({ type: 'heal' });
+        break;
+      }
+    }
+  }
+
+  if (now < nukeShakeUntil) {
+    const amt = 0.7 * Math.max(0, (nukeShakeUntil - now) / 1800);
+    camera.position.x += (Math.random() - 0.5) * amt;
+    camera.position.y += (Math.random() - 0.5) * amt;
+    camera.rotation.z = (Math.random() - 0.5) * amt * 0.03;
+  }
+
+  renderer.render(scene, camera);
+}
+updateAmmoHud(); updateHealthHud();
+animate();
+</script>
+</body>
+</html>

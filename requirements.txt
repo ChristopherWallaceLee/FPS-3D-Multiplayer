@@ -1,0 +1,4 @@
+# No third-party dependencies.
+# server.py uses only the Python 3 standard library, so there is
+# nothing for pip to install. This file exists because cloud hosts
+# (Render/Heroku-style) expect to find one.
